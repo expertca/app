@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Professional Project Report Automator — TL, OD & Combined</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        :root {
+            --primary-dark: #0f172a;
+            --accent-blue: #2563eb;
+            --border-subtle: #e2e8f0;
+        }
+        body { background-color: #f1f5f9; font-family: 'Inter', sans-serif; color: #334155; }
+        .tool-header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; padding: 18px 24px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); }
+        .card { border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); margin-bottom: 18px; }
+        .card-header { background-color: #fff; border-bottom: 1px solid var(--border-subtle); font-weight: 600; color: var(--primary-dark); padding: 12px 18px; border-top-left-radius: 10px; border-top-right-radius: 10px; font-size: 0.95rem; }
+        .card-body { padding: 18px; }
+        label { font-weight: 500; color: #475569; font-size: 0.83rem; margin-bottom: 4px; }
+
+        /* Mode Selector Pills */
+        .mode-selector .btn-check:checked + .btn { background-color: #0f172a; color: #fff; border-color: #0f172a; font-weight: 600; }
+        .mode-selector .btn { font-size: 0.88rem; padding: 8px 14px; border-color: #cbd5e1; color: #334155; background: #fff; }
+
+        /* Custom Toast */
+        #toastContainer { position: fixed; bottom: 20px; right: 20px; z-index: 9999; }
+        .custom-toast { background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); font-size: 0.88rem; margin-top: 8px; border-left: 4px solid #38bdf8; animation: slideIn 0.25s ease; }
+        @keyframes slideIn { from { transform: translateY(15px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* -----------------------------------------------------------------
+           REPORT PREVIEW & PRINT STYLES (WYSIWYG)
+           ----------------------------------------------------------------- */
+        .report-sheet {
+            background: #fff;
+            padding: 12px 6px;
+            margin-bottom: 24px;
+            border-bottom: 2px dashed #cbd5e1;
+        }
+        .report-sheet:last-child { border-bottom: none; margin-bottom: 0; }
+
+        .report-container table { width: 100% !important; border-collapse: collapse; margin-bottom: 14px; table-layout: auto; }
+        .report-container table th, .report-container table td { padding: 5px 7px !important; word-wrap: break-word; color: #000 !important; }
+        .report-container th { background-color: #f8f9fa !important; font-size: 8.8pt; font-weight: 600; text-align: center; }
+        .report-container td { font-size: 8.8pt; }
+
+        /* Grid Styles */
+        .grid-modern th, .grid-modern td { border: 1px solid #cbd5e1 !important; }
+        .grid-modern th { background-color: #e2e8f0 !important; border-bottom: 2px solid #94a3b8 !important; }
+
+        .grid-classic th, .grid-classic td { border: 1.5px solid #000 !important; }
+
+        .grid-minimal th, .grid-minimal td { border-bottom: 1px solid #000 !important; border-top: none !important; border-left: none !important; border-right: none !important; }
+        .grid-minimal th { border-top: 1.5px solid #000 !important; border-bottom: 1.5px solid #000 !important; }
+
+        .grid-double th, .grid-double td { border: 1px solid #000 !important; }
+        .grid-double { border: 3px double #000 !important; }
+
+        .grid-excel th, .grid-excel td { border: 1px solid #d4d4d4 !important; font-family: Calibri, 'Segoe UI', sans-serif !important; }
+        .grid-excel th { background-color: #f3f3f3 !important; border-bottom: 1px solid #a6a6a6 !important; }
+
+        .annexure-title {
+            font-weight: 700; font-size: 11.5pt; margin-top: 4px; margin-bottom: 12px;
+            color: #000; background-color: transparent !important;
+            border-bottom: 2px solid #000; padding-bottom: 4px;
+            text-transform: uppercase; letter-spacing: 0.3px;
+        }
+        .glance-banner { border: 1.5px solid #000; padding: 10px 14px; margin-bottom: 14px; background: #f8fafc; }
+        .comment-box { font-size: 8.4pt; color: #000; margin-top: -6px; margin-bottom: 10px; border-left: 2.5px solid #000; padding-left: 10px; }
+        .formula { font-family: 'Times New Roman', serif; font-size: 9.8pt; font-style: italic; display: inline-block; }
+        .fraction { display: inline-block; vertical-align: middle; text-align: center; font-size: 8.8pt; margin: 0 4px; }
+        .fraction > span { display: block; padding: 0.1em; }
+        .fraction span.fdn { border-top: 1px solid #000; }
+        .layout-table th, .layout-table td { border: none !important; padding: 2px !important; text-align: left; background: transparent !important; }
+
+        /* -----------------------------------------------------------------
+           PRINT-ONLY OVERRIDES (Strict 1 Annexure Per Page)
+           ----------------------------------------------------------------- */
+        @media print {
+            @page { size: A4 portrait; margin: 10mm !important; }
+            body { background-color: #fff !important; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .no-print { display: none !important; }
+            .report-container { padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: none !important; width: 100%; max-width: 100%; }
+            .report-sheet {
+                border-bottom: none !important;
+                margin-bottom: 0 !important;
+                padding: 0 !important;
+                break-after: page;
+                page-break-after: always;
+            }
+            .report-sheet:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+            thead { display: table-header-group; }
+            tr, .comment-box, .glance-banner { break-inside: avoid; page-break-inside: avoid; }
+        }
+
+        .btn-remove { font-weight: bold; padding: 0.22rem 0.45rem; }
+        .validator-box { border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid transparent; transition: all 0.25s ease; }
+        .validator-success { background-color: #ecfdf5; border-color: #34d399; color: #065f46; }
+        .validator-error { background-color: #fef2f2; border-color: #f87171; color: #991b1b; }
+    </style>
+</head>
+<body>
+    <div id="toastContainer"></div>
+
+    <div class="container py-4 no-print" id="inputSection">
+        <div class="tool-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h4 class="mb-1 fw-bold">Project Report & CMA Financial Automator</h4>
+                <small class="text-light opacity-75">Supports Term Loan, Working Capital Overdraft (OD/CC), and Combined Bank Proposals</small>
+            </div>
+            <div class="btn-group mode-selector" role="group" aria-label="Facility Mode">
+                <input type="radio" class="btn-check" name="facilityMode" id="modeTL" value="tl" checked onchange="switchFacilityMode()">
+                <label class="btn" for="modeTL">Term Loan Only</label>
+
+                <input type="radio" class="btn-check" name="facilityMode" id="modeOD" value="od" onchange="switchFacilityMode()">
+                <label class="btn" for="modeOD">OD / CC Only</label>
+
+                <input type="radio" class="btn-check" name="facilityMode" id="modeBoth" value="combined" onchange="switchFacilityMode()">
+                <label class="btn" for="modeBoth">Combined (TL + OD)</label>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <!-- Left Column: Entity, Growth & Facility Controls -->
+            <div class="col-lg-5">
+                <div class="card">
+                    <div class="card-header">1. Entity & Projection Settings</div>
+                    <div class="card-body">
+                        <div class="row g-2">
+                            <div class="col-7">
+                                <label>Unit / Business Name</label>
+                                <input type="text" id="unitName" class="form-control form-control-sm" value="STAR ENTERPRISES">
+                            </div>
+                            <div class="col-5">
+                                <label>Proprietor / Promoter</label>
+                                <input type="text" id="promoterName" class="form-control form-control-sm" value="Mr. Mahammad Sefiq">
+                            </div>
+                            <div class="col-4">
+                                <label>Projection Years</label>
+                                <input type="number" id="term" class="form-control form-control-sm" value="5" min="1" max="15">
+                            </div>
+                            <div class="col-4">
+                                <label>Sales Growth (%)</label>
+                                <input type="number" step="0.1" id="growthRate" class="form-control form-control-sm" value="8">
+                            </div>
+                            <div class="col-4">
+                                <label>Growth Type</label>
+                                <select id="growthType" class="form-select form-select-sm">
+                                    <option value="compound" selected>Compound</option>
+                                    <option value="simple">Simple</option>
+                                </select>
+                            </div>
+                            <div class="col-4">
+                                <label>Gross Profit (%)</label>
+                                <input type="number" step="0.1" id="gpm" class="form-control form-control-sm" value="15">
+                            </div>
+                            <div class="col-4">
+                                <label>Tax Rate (%)</label>
+                                <input type="number" step="0.1" id="tax" class="form-control form-control-sm" value="0">
+                            </div>
+                            <div class="col-4">
+                                <label id="targetRatioLabel">Target DSCR (Avg)</label>
+                                <input type="number" step="0.1" id="targetRatio" class="form-control form-control-sm" value="2.0">
+                            </div>
+                        </div>
+                        <div class="form-check form-switch mt-2 pt-1">
+                            <input class="form-check-input" type="checkbox" id="manualSalesToggle" onchange="toggleManualSales()">
+                            <label class="form-check-label small" for="manualSalesToggle">Specify Year 1 Gross Sales manually (bypass solver)</label>
+                        </div>
+                        <div id="manualSalesBox" class="mt-2 d-none">
+                            <label>Year 1 Gross Sales / Turnover (₹)</label>
+                            <input type="number" id="manualSalesInput" class="form-control form-control-sm" value="2253653">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Term Loan Card -->
+                <div class="card" id="tlCard">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>2A. Term Loan Parameters (CapEx)</span>
+                        <span class="badge bg-primary-subtle text-primary">Amortizing EMI</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label>Term Loan Amount (₹)</label>
+                                <input type="number" id="tlAmt" class="form-control form-control-sm cost-input" value="100000">
+                            </div>
+                            <div class="col-6">
+                                <label>Term Loan Interest (% p.a.)</label>
+                                <input type="number" step="0.1" id="tlRate" class="form-control form-control-sm" value="11.5">
+                            </div>
+                            <div class="col-12">
+                                <label>Promoter Contribution for Fixed Assets (₹)</label>
+                                <input type="number" id="tlMargin" class="form-control form-control-sm cost-input" value="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- OD / Cash Credit Card -->
+                <div class="card d-none" id="odCard">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>2B. Working Capital OD / CC Parameters</span>
+                        <span class="badge bg-success-subtle text-success">Revolving Limit</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label>Bank OD Limit (₹)</label>
+                                <input type="number" id="odLimit" class="form-control form-control-sm cost-input" value="300000">
+                            </div>
+                            <div class="col-6">
+                                <label>OD Interest Rate (% p.a.)</label>
+                                <input type="number" step="0.1" id="odRate" class="form-control form-control-sm" value="11.5">
+                            </div>
+                            <div class="col-6">
+                                <label>Avg. Utilization (%)</label>
+                                <input type="number" step="1" id="odUtil" class="form-control form-control-sm" value="100" min="10" max="100">
+                            </div>
+                            <div class="col-6">
+                                <label>Promoter WC Margin (₹)</label>
+                                <input type="number" id="odMargin" class="form-control form-control-sm cost-input" value="100000">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Project Utilization, Recurring Expenses & Validation -->
+            <div class="col-lg-7">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>3. Project Outlay & Utilization (Fixed Assets + Working Capital)</span>
+                        <button class="btn btn-sm btn-primary" onclick="addAsset()">+ Add Item</button>
+                    </div>
+                    <div class="card-body" id="assetsList">
+                        <div class="row mb-2 asset-row align-items-center gx-2">
+                            <div class="col-3">
+                                <select class="form-select form-select-sm a-type" onchange="toggleDepr(this)">
+                                    <option value="Asset" selected>Fixed Asset</option>
+                                    <option value="WC">Working Capital</option>
+                                </select>
+                            </div>
+                            <div class="col-4"><input type="text" class="form-control form-control-sm a-name" value="Plant, Machinery & Fixtures"></div>
+                            <div class="col-2"><input type="number" class="form-control form-control-sm a-amt util-input" value="100000" placeholder="Amount"></div>
+                            <div class="col-2"><input type="number" class="form-control form-control-sm a-rate" value="10" placeholder="Depr %"></div>
+                            <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger btn-remove w-100" onclick="removeRow(this)">X</button></div>
+                        </div>
+                        <div class="row mb-2 asset-row align-items-center gx-2">
+                            <div class="col-3">
+                                <select class="form-select form-select-sm a-type" onchange="toggleDepr(this)">
+                                    <option value="Asset">Fixed Asset</option>
+                                    <option value="WC" selected>Working Capital</option>
+                                </select>
+                            </div>
+                            <div class="col-4"><input type="text" class="form-control form-control-sm a-name" value="Stock & Trade Receivables"></div>
+                            <div class="col-2"><input type="number" class="form-control form-control-sm a-amt util-input" value="0" placeholder="Amount"></div>
+                            <div class="col-2"><input type="number" class="form-control form-control-sm a-rate" disabled placeholder="N/A"></div>
+                            <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger btn-remove w-100" onclick="removeRow(this)">X</button></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>4. Recurring Operating Expenses (Indirect)</span>
+                        <button class="btn btn-sm btn-primary" onclick="addExpense()">+ Add Expense</button>
+                    </div>
+                    <div class="card-body" id="expensesList">
+                        <div class="row mb-2 exp-row align-items-center gx-2">
+                            <div class="col-5"><input type="text" class="form-control form-control-sm e-name" value="Salary & Wages"></div>
+                            <div class="col-3"><input type="number" class="form-control form-control-sm e-amt" value="180000" placeholder="Amt (Yr 1)"></div>
+                            <div class="col-3"><input type="number" class="form-control form-control-sm e-inf" value="5" placeholder="Inf %"></div>
+                            <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger btn-remove w-100" onclick="removeRow(this)">X</button></div>
+                        </div>
+                        <div class="row mb-2 exp-row align-items-center gx-2">
+                            <div class="col-5"><input type="text" class="form-control form-control-sm e-name" value="Repairs, Rent & Maintenance"></div>
+                            <div class="col-3"><input type="number" class="form-control form-control-sm e-amt" value="35000" placeholder="Amt (Yr 1)"></div>
+                            <div class="col-3"><input type="number" class="form-control form-control-sm e-inf" value="10" placeholder="Inf %"></div>
+                            <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger btn-remove w-100" onclick="removeRow(this)">X</button></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="validationBox" class="validator-box validator-error text-center">
+                    <div class="d-flex flex-wrap justify-content-around fw-bold mb-1 gap-2">
+                        <span>Means of Finance: <span id="valCost">₹0</span></span>
+                        <span>Total Outlay: <span id="valUtil">₹0</span></span>
+                    </div>
+                    <div id="valBreakdown" class="small text-muted mb-1"></div>
+                    <div id="valMessage" class="small fw-semibold">Checking balance...</div>
+                </div>
+
+                <button id="generateBtn" class="btn btn-success w-100 py-3 fw-bold shadow-sm" style="font-size: 1.05rem;" onclick="processReport()" disabled>
+                    Generate Bankable Project Report
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Output Section -->
+    <div class="container-fluid report-container bg-white d-none p-4" id="outputSection">
+        <div class="no-print border-bottom pb-3 mb-4 d-flex flex-wrap justify-content-between align-items-end gap-3">
+            <div class="d-flex flex-wrap gap-4 align-items-end">
+                <div>
+                    <label class="fw-bold mb-1" style="font-size: 0.82rem;">Display Units</label>
+                    <div class="d-flex gap-3">
+                        <div class="form-check"><input class="form-check-input" type="radio" name="dispUnit" value="rs" checked onchange="updateView()"> <label class="form-check-label">Rs (₹)</label></div>
+                        <div class="form-check"><input class="form-check-input" type="radio" name="dispUnit" value="lakh" onchange="updateView()"> <label class="form-check-label">Lakhs</label></div>
+                        <div class="form-check"><input class="form-check-input" type="radio" name="dispUnit" value="crore" onchange="updateView()"> <label class="form-check-label">Crores</label></div>
+                    </div>
+                </div>
+                <div>
+                    <label class="fw-bold mb-1" style="font-size: 0.82rem;">Live Grid Style</label>
+                    <select id="gridStyle" class="form-select form-select-sm" onchange="updateView()">
+                        <option value="grid-modern">Modern (Light Borders)</option>
+                        <option value="grid-classic">Classic (Solid Black)</option>
+                        <option value="grid-minimal">Minimal (Horizontal Only)</option>
+                        <option value="grid-double">Double (Formal Audit)</option>
+                        <option value="grid-excel">Excel Grid (Calibri)</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <button class="btn btn-outline-secondary me-2 fw-bold" onclick="editInputs()">Back to Edit</button>
+                <button class="btn btn-primary fw-bold" onclick="window.print()">Print / Save PDF</button>
+            </div>
+        </div>
+
+        <div id="reportContent" class="container-fluid px-0"></div>
+    </div>
+
+    <script>
+        const rsFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+        const numFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+        let currentReportData = null;
+        let currentInputs = null;
+
+        function showToast(msg) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'custom-toast';
+            toast.innerText = msg;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        }
+
+        function formatVal(val, unit) {
+            if (typeof val !== 'number') return val;
+            if (unit === 'lakh') return (val / 100000).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+            if (unit === 'crore') return (val / 10000000).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+            return rsFormatter.format(Math.round(val));
+        }
+
+        function getNum(id, def) {
+            let val = parseFloat(document.getElementById(id).value);
+            return isNaN(val) ? def : val;
+        }
+
+        function getFacilityMode() {
+            return document.querySelector('input[name="facilityMode"]:checked').value;
+        }
+
+        function toggleManualSales() {
+            const isManual = document.getElementById('manualSalesToggle').checked;
+            document.getElementById('manualSalesBox').classList.toggle('d-none', !isManual);
+            document.getElementById('targetRatio').disabled = isManual;
+        }
+
+        function switchFacilityMode() {
+            const mode = getFacilityMode();
+            const tlCard = document.getElementById('tlCard');
+            const odCard = document.getElementById('odCard');
+            const ratioLabel = document.getElementById('targetRatioLabel');
+            const ratioInput = document.getElementById('targetRatio');
+
+            if (mode === 'tl') {
+                tlCard.classList.remove('d-none');
+                odCard.classList.add('d-none');
+                ratioLabel.innerText = 'Target DSCR (Avg)';
+                ratioInput.value = '2.0';
+                // Default sample balancing for TL
+                if (getNum('tlAmt', 0) === 0) document.getElementById('tlAmt').value = 100000;
+                showToast('Switched to Term Loan Only mode (Target: DSCR)');
+            } else if (mode === 'od') {
+                tlCard.classList.add('d-none');
+                odCard.classList.remove('d-none');
+                ratioLabel.innerText = 'Target ISCR (Avg)';
+                ratioInput.value = '4.0';
+                // Set sensible OD defaults if user switches cleanly
+                const rows = document.querySelectorAll('.asset-row');
+                if (rows.length === 2 && getNum('tlAmt', 0) === 100000 && rows[0].querySelector('.a-amt').value === '100000') {
+                    rows[0].querySelector('.a-amt').value = 0;
+                    rows[1].querySelector('.a-amt').value = 400000;
+                }
+                showToast('Switched to Working Capital OD Only mode (Target: ISCR)');
+            } else {
+                tlCard.classList.remove('d-none');
+                odCard.classList.remove('d-none');
+                ratioLabel.innerText = 'Target Combined DSCR';
+                ratioInput.value = '2.0';
+                showToast('Switched to Combined (Term Loan + OD) mode');
+            }
+            validateTotals();
+        }
+
+        function validateTotals() {
+            const mode = getFacilityMode();
+            let tlAmt = (mode === 'tl' || mode === 'combined') ? getNum('tlAmt', 0) : 0;
+            let tlMargin = (mode === 'tl' || mode === 'combined') ? getNum('tlMargin', 0) : 0;
+            let odLimit = (mode === 'od' || mode === 'combined') ? getNum('odLimit', 0) : 0;
+            let odMargin = (mode === 'od' || mode === 'combined') ? getNum('odMargin', 0) : 0;
+
+            let totalFinance = tlAmt + tlMargin + odLimit + odMargin;
+
+            let faOutlay = 0, wcOutlay = 0;
+            document.querySelectorAll('.asset-row').forEach(row => {
+                let type = row.querySelector('.a-type').value;
+                let amt = parseFloat(row.querySelector('.a-amt').value) || 0;
+                if (type === 'Asset') faOutlay += amt;
+                else wcOutlay += amt;
+            });
+            let totalOutlay = faOutlay + wcOutlay;
+
+            document.getElementById('valCost').innerText = rsFormatter.format(totalFinance);
+            document.getElementById('valUtil').innerText = rsFormatter.format(totalOutlay);
+            document.getElementById('valBreakdown').innerText =
+                `Fixed Assets: ${rsFormatter.format(faOutlay)} | Working Capital: ${rsFormatter.format(wcOutlay)}`;
+
+            const valBox = document.getElementById('validationBox');
+            const valMsg = document.getElementById('valMessage');
+            const genBtn = document.getElementById('generateBtn');
+            const diff = totalFinance - totalOutlay;
+
+            if (totalFinance <= 0) {
+                valBox.className = "validator-box validator-error text-center";
+                valMsg.innerText = "Total Means of Finance cannot be zero.";
+                genBtn.disabled = true;
+            } else if (mode === 'od' && faOutlay > 0 && tlAmt === 0 && odMargin < faOutlay) {
+                valBox.className = "validator-box validator-error text-center";
+                valMsg.innerText = "In OD-only mode, Promoter Margin must cover any Fixed Assets.";
+                genBtn.disabled = true;
+            } else if (mode === 'combined' && wcOutlay < odLimit) {
+                valBox.className = "validator-box validator-error text-center";
+                valMsg.innerText = `Working Capital Outlay (${rsFormatter.format(wcOutlay)}) cannot be less than OD Limit (${rsFormatter.format(odLimit)}).`;
+                genBtn.disabled = true;
+            } else if (diff === 0) {
+                valBox.className = "validator-box validator-success text-center";
+                valMsg.innerText = "Balanced! Means of Finance equals Total Project Outlay.";
+                genBtn.disabled = false;
+            } else {
+                valBox.className = "validator-box validator-error text-center";
+                let diffText = diff > 0
+                    ? `Unallocated Funds: ${rsFormatter.format(diff)}`
+                    : `Excess Outlay: ${rsFormatter.format(Math.abs(diff))}`;
+                valMsg.innerText = `Unbalanced — ${diffText} (Difference must be ₹0)`;
+                genBtn.disabled = true;
+            }
+        }
+
+        document.getElementById('inputSection').addEventListener('input', validateTotals);
+        window.addEventListener('load', validateTotals);
+
+        function toggleDepr(selectEl) {
+            let row = selectEl.closest('.asset-row');
+            let deprInput = row.querySelector('.a-rate');
+            if (selectEl.value === 'WC') {
+                deprInput.value = '';
+                deprInput.disabled = true;
+                deprInput.placeholder = 'N/A';
+            } else {
+                deprInput.disabled = false;
+                deprInput.placeholder = 'Depr %';
+            }
+            validateTotals();
+        }
+
+        function removeRow(btn) {
+            btn.closest('.row').remove();
+            validateTotals();
+        }
+
+        function addAsset() {
+            const div = document.createElement('div');
+            div.className = 'row mb-2 asset-row align-items-center gx-2';
+            div.innerHTML = `<div class="col-3">
+                                <select class="form-select form-select-sm a-type" onchange="toggleDepr(this)">
+                                    <option value="Asset">Fixed Asset</option>
+                                    <option value="WC">Working Capital</option>
+                                </select>
+                             </div>
+                             <div class="col-4"><input type="text" class="form-control form-control-sm a-name" placeholder="Item Name"></div>
+                             <div class="col-2"><input type="number" class="form-control form-control-sm a-amt util-input" placeholder="Amount"></div>
+                             <div class="col-2"><input type="number" class="form-control form-control-sm a-rate" placeholder="Depr %"></div>
+                             <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger btn-remove w-100" onclick="removeRow(this)">X</button></div>`;
+            document.getElementById('assetsList').appendChild(div);
+            validateTotals();
+        }
+
+        function addExpense() {
+            const div = document.createElement('div');
+            div.className = 'row mb-2 exp-row align-items-center gx-2';
+            div.innerHTML = `<div class="col-5"><input type="text" class="form-control form-control-sm e-name" placeholder="Expense Name"></div>
+                             <div class="col-3"><input type="number" class="form-control form-control-sm e-amt" placeholder="Amt (Yr 1)"></div>
+                             <div class="col-3"><input type="number" class="form-control form-control-sm e-inf" placeholder="Inf %"></div>
+                             <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger btn-remove w-100" onclick="removeRow(this)">X</button></div>`;
+            document.getElementById('expensesList').appendChild(div);
+        }
+
+        function editInputs() {
+            document.getElementById('outputSection').classList.add('d-none');
+            document.getElementById('inputSection').classList.remove('d-none');
+            validateTotals();
+        }
+
+        function processReport() {
+            const mode = getFacilityMode();
+            currentInputs = {
+                mode,
+                unitName: document.getElementById('unitName').value.trim() || 'PROPOSED ENTERPRISE',
+                promoterName: document.getElementById('promoterName').value.trim() || 'Proprietor',
+                tlAmt: (mode === 'tl' || mode === 'combined') ? getNum('tlAmt', 0) : 0,
+                tlRate: getNum('tlRate', 11.5),
+                tlMargin: (mode === 'tl' || mode === 'combined') ? getNum('tlMargin', 0) : 0,
+                odLimit: (mode === 'od' || mode === 'combined') ? getNum('odLimit', 0) : 0,
+                odRate: getNum('odRate', 11.5),
+                odUtil: getNum('odUtil', 100),
+                odMargin: (mode === 'od' || mode === 'combined') ? getNum('odMargin', 0) : 0,
+                term: Math.max(1, Math.round(getNum('term', 5))),
+                targetRatio: getNum('targetRatio', 2.0),
+                gpm: getNum('gpm', 15),
+                taxRate: getNum('tax', 0),
+                growthRate: getNum('growthRate', 8),
+                growthType: document.getElementById('growthType').value,
+                manualSales: document.getElementById('manualSalesToggle').checked,
+                manualSalesVal: getNum('manualSalesInput', 1000000),
+                assets: [],
+                wcItems: [],
+                wcTotal: 0,
+                expenses: []
+            };
+
+            currentInputs.ownContrib = currentInputs.tlMargin + currentInputs.odMargin;
+
+            document.querySelectorAll('.asset-row').forEach(r => {
+                let pType = r.querySelector('.a-type').value;
+                let name = r.querySelector('.a-name').value.trim();
+                let amt = parseFloat(r.querySelector('.a-amt').value) || 0;
+                if (name && amt > 0) {
+                    if (pType === 'Asset') {
+                        let rate = parseFloat(r.querySelector('.a-rate').value) || 0;
+                        currentInputs.assets.push({ name, amt, rate });
+                    } else {
+                        currentInputs.wcItems.push({ name, amt });
+                        currentInputs.wcTotal += amt;
+                    }
+                }
+            });
+
+            document.querySelectorAll('.exp-row').forEach(r => {
+                let name = r.querySelector('.e-name').value.trim();
+                let amt = parseFloat(r.querySelector('.e-amt').value) || 0;
+                let inf = parseFloat(r.querySelector('.e-inf').value) || 0;
+                if (name && amt > 0) currentInputs.expenses.push({ name, amt, inf });
+            });
+
+            let bestS = currentInputs.manualSalesVal;
+            if (!currentInputs.manualSales) {
+                let totalDebt = currentInputs.tlAmt + currentInputs.odLimit;
+                let minS = 100, maxS = Math.max(totalDebt * 150, 50000000);
+                bestS = minS;
+                for (let i = 0; i < 65; i++) {
+                    let mid = (minS + maxS) / 2;
+                    let sim = simulateFinance(mid, currentInputs);
+                    let metric = (mode === 'od') ? sim.avgIscr : sim.avgDscr;
+                    if (metric < currentInputs.targetRatio) {
+                        minS = mid;
+                    } else {
+                        maxS = mid;
+                        bestS = mid;
+                    }
+                }
+            }
+
+            currentReportData = simulateFinance(bestS, currentInputs);
+            updateView();
+
+            document.getElementById('inputSection').classList.add('d-none');
+            document.getElementById('outputSection').classList.remove('d-none');
+            window.scrollTo(0, 0);
+        }
+
+        function updateView() {
+            if (!currentReportData) return;
+            currentInputs.gridClass = document.getElementById('gridStyle').value;
+            currentInputs.dispUnit = document.querySelector('input[name="dispUnit"]:checked').value;
+            renderReport(currentReportData, currentInputs);
+        }
+
+        function simulateFinance(baseSales, inp) {
+            let n = inp.term;
+
+            // 1. Term Loan Amortization Schedule
+            let emi = 0;
+            if (inp.tlAmt > 0) {
+                let r_m = (inp.tlRate / 100) / 12;
+                if (r_m > 0) {
+                    emi = (inp.tlAmt * r_m * Math.pow(1 + r_m, n * 12)) / (Math.pow(1 + r_m, n * 12) - 1);
+                } else {
+                    emi = inp.tlAmt / (n * 12);
+                }
+            }
+
+            let loanSched = [];
+            let bal = inp.tlAmt;
+            for (let y = 1; y <= n; y++) {
+                let yInt = 0, yPrin = 0, opBal = bal;
+                let r_m = (inp.tlRate / 100) / 12;
+                for (let m = 1; m <= 12; m++) {
+                    if (bal <= 0) break;
+                    let i = bal * r_m;
+                    let p = Math.min(bal, emi - i);
+                    yInt += i;
+                    yPrin += p;
+                    bal -= p;
+                }
+                if (Math.abs(bal) < 1) bal = 0;
+                loanSched.push({ year: y, op: opBal, int: yInt, prin: yPrin, close: bal });
+            }
+
+            // 2. OD Annual Interest (Revolving limit, no principal amortization)
+            let annualOdInterest = inp.odLimit * (inp.odUtil / 100) * (inp.odRate / 100);
+
+            // 3. Depreciation Schedule (WDV)
+            let deprSched = [];
+            let wdvAssets = inp.assets.map(a => ({ name: a.name, rate: a.rate, wdv: a.amt }));
+            for (let y = 1; y <= n; y++) {
+                let yAssets = [], yDeprTotal = 0, yWdvTotal = 0;
+                wdvAssets.forEach(a => {
+                    let d = a.wdv * (a.rate / 100);
+                    let cl = a.wdv - d;
+                    yAssets.push({ name: a.name, rate: a.rate, op: a.wdv, dep: d, cl });
+                    yDeprTotal += d;
+                    yWdvTotal += cl;
+                    a.wdv = cl;
+                });
+                deprSched.push({ year: y, assets: yAssets, deprTotal: yDeprTotal, wdvTotal: yWdvTotal });
+            }
+
+            // 4. Financial Projections Loop
+            let pl = [], cf = [], bs = [], coverage = [], payback = [], mpbf = [];
+            let initialInv = inp.tlAmt + inp.odLimit + inp.ownContrib;
+            let initialFA = inp.assets.reduce((sum, a) => sum + a.amt, 0);
+
+            let prevCash = Math.max(0, initialInv - initialFA - inp.wcTotal);
+            let prevCap = inp.ownContrib;
+
+            let totalDscr = 0, totalIscr = 0, cumInflow = 0;
+            let currentCompoundSales = baseSales;
+            let paybackStr = "initial capital outlay is not expected to be fully recovered within the appraisal term.";
+            let isRecovered = false;
+
+            for (let y = 1; y <= n; y++) {
+                let yrSales = (inp.growthType === 'simple')
+                    ? baseSales * (1 + (inp.growthRate / 100) * (y - 1))
+                    : currentCompoundSales;
+
+                let gp = yrSales * (inp.gpm / 100);
+                let cogs = yrSales - gp;
+
+                let expDetails = [];
+                let totalExps = 0;
+                inp.expenses.forEach(e => {
+                    let eAmt = e.amt * Math.pow(1 + e.inf / 100, y - 1);
+                    expDetails.push({ name: e.name, amt: eAmt });
+                    totalExps += eAmt;
+                });
+
+                let ebitda = gp - totalExps;
+                let d = deprSched[y - 1] ? deprSched[y - 1].deprTotal : 0;
+                let tlInt = loanSched[y - 1].int;
+                let odInt = annualOdInterest;
+                let totalInt = tlInt + odInt;
+
+                let pbt = ebitda - d - totalInt;
+                let tax = pbt > 0 ? pbt * (inp.taxRate / 100) : 0;
+                let pat = pbt - tax;
+
+                // Coverage Ratios
+                let cashAccruals = pat + d + totalInt; // = EBITDA - Tax
+                let totalDebtService = loanSched[y - 1].prin + totalInt;
+                let yrDscr = totalDebtService > 0 ? cashAccruals / totalDebtService : 999;
+                let yrIscr = totalInt > 0 ? (ebitda - tax) / totalInt : 999;
+
+                totalDscr += yrDscr;
+                totalIscr += yrIscr;
+
+                // Cash Flow (Only TL principal reduces cash; OD limit rolls over)
+                let availCash = prevCash + pat + d - loanSched[y - 1].prin;
+                if (availCash < 0) {
+                    prevCap += Math.abs(availCash);
+                    availCash = 0;
+                }
+
+                let idealCash = yrSales * 0.05;
+                let maxDraw = pat > 0 ? pat : 0;
+                let draw = availCash > idealCash ? Math.min(availCash - idealCash, maxDraw) : 0;
+                let closeCash = availCash - draw;
+                let cap = prevCap + pat - draw;
+
+                let lClose = loanSched[y - 1].close > 0 ? loanSched[y - 1].close : 0;
+                let fa = deprSched[y - 1] ? deprSched[y - 1].wdvTotal : 0;
+
+                pl.push({ sales: yrSales, cogs, gp, expDetails, totalExps, ebitda, d, tlInt, odInt, totalInt, pbt, tax, pat });
+                cf.push({ opCash: prevCash, pat, d, prin: loanSched[y - 1].prin, draw, clCash: closeCash });
+                bs.push({ cap, tlLoan: lClose, odLimit: inp.odLimit, fa, wc: inp.wcTotal, cash: closeCash });
+                coverage.push({
+                    pat, d, tlInt, odInt, totalInt, cashAccruals,
+                    prin: loanSched[y - 1].prin, debtService: totalDebtService,
+                    dscr: yrDscr, iscr: yrIscr
+                });
+
+                // MPBF (Nayak Committee Turnover Method: 25% WC, 20% Bank Limit, 5% Margin)
+                mpbf.push({
+                    year: y,
+                    sales: yrSales,
+                    totalWcReq: yrSales * 0.25,
+                    minMargin: yrSales * 0.05,
+                    eligibleOd: yrSales * 0.20,
+                    requestedOd: inp.odLimit
+                });
+
+                // Payback Period
+                let inflow = pat + d + totalInt;
+                let prevCumInflow = cumInflow;
+                cumInflow += inflow;
+                payback.push({ year: y, inflow, cum: cumInflow, status: cumInflow >= initialInv ? 'Recovered' : 'Pending' });
+
+                if (!isRecovered && cumInflow >= initialInv) {
+                    let shortfall = initialInv - prevCumInflow;
+                    let months = Math.max(1, Math.ceil((shortfall / inflow) * 12));
+                    paybackStr = `initial capital outlay is expected to be fully recovered by Month ${months} of Year ${y}.`;
+                    isRecovered = true;
+                }
+
+                prevCash = closeCash;
+                prevCap = cap;
+                if (inp.growthType === 'compound') currentCompoundSales *= (1 + inp.growthRate / 100);
+            }
+
+            return {
+                avgDscr: totalDscr / n,
+                avgIscr: totalIscr / n,
+                emi,
+                annualOdInterest,
+                loanSched,
+                deprSched,
+                pl, cf, bs, coverage, payback, mpbf,
+                initialInv, initialFA, paybackStr
+            };
+        }
+
+        function buildTable(title, headers, rows, gridClass, unit, footerHtml = '') {
+            let unitText = unit === 'lakh' ? ' (₹ in Lakhs)' : unit === 'crore' ? ' (₹ in Crores)' : '';
+            let html = `<div class="report-sheet">`;
+            if (title) html += `<div class="annexure-title">${title}${unitText}</div>`;
+            html += `<table class="table table-bordered table-sm w-100 ${gridClass}"><thead><tr>`;
+            headers.forEach(h => html += `<th>${h}</th>`);
+            html += `</tr></thead><tbody>`;
+            rows.forEach(r => {
+                html += `<tr>`;
+                r.forEach((c, idx) => {
+                    let align = idx === 0 ? 'text-start' : 'text-end';
+                    let val = typeof c === 'number' ? formatVal(c, unit) : c;
+                    html += `<td class="${align}">${val}</td>`;
+                });
+                html += `</tr>`;
+            });
+            html += `</tbody></table>`;
+            if (footerHtml) html += `<div class="comment-box">${footerHtml}</div>`;
+            html += `</div>`;
+            return html;
+        }
+
+        function renderReport(data, inp) {
+            let yearsHead = ['Particulars'];
+            for (let i = 1; i <= inp.term; i++) yearsHead.push(`Year ${i}`);
+
+            let totalPat = data.pl.reduce((sum, p) => sum + p.pat, 0);
+            let avgRoi = (totalPat / inp.term) / data.initialInv * 100;
+
+            let facilityBadge = inp.mode === 'tl' ? 'Term Loan Facility'
+                : inp.mode === 'od' ? 'Working Capital Overdraft (OD / CC) Facility'
+                : 'Combined Term Loan & Working Capital Overdraft (OD) Facility';
+
+            // Page 0: Project at a Glance Summary Sheet
+            let glanceHtml = `
+                <div class="report-sheet">
+                    <div class="annexure-title">Project Financial Appraisal — At a Glance</div>
+                    <div class="glance-banner">
+                        <div class="row g-2 small">
+                            <div class="col-6"><strong>Name of Enterprise:</strong> ${inp.unitName}</div>
+                            <div class="col-6"><strong>Promoter / Proprietor:</strong> ${inp.promoterName}</div>
+                            <div class="col-6"><strong>Proposed Facility:</strong> ${facilityBadge}</div>
+                            <div class="col-6"><strong>Appraisal Horizon:</strong> ${inp.term} Years (${inp.growthType === 'compound' ? 'Compound' : 'Simple'} Growth @ ${inp.growthRate}% p.a.)</div>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <table class="table table-sm ${inp.gridClass}">
+                                <thead><tr><th colspan="2">Means of Finance</th></tr></thead>
+                                <tbody>
+                                    ${inp.tlAmt > 0 ? `<tr><td>Bank Term Loan (@ ${inp.tlRate}% p.a.)</td><td class="text-end">${formatVal(inp.tlAmt, inp.dispUnit)}</td></tr>` : ''}
+                                    ${inp.odLimit > 0 ? `<tr><td>Bank Working Capital OD (@ ${inp.odRate}% p.a.)</td><td class="text-end">${formatVal(inp.odLimit, inp.dispUnit)}</td></tr>` : ''}
+                                    <tr><td>Promoter's Own Contribution / Margin</td><td class="text-end">${formatVal(inp.ownContrib, inp.dispUnit)}</td></tr>
+                                    <tr class="fw-bold"><td>Total Means of Finance</td><td class="text-end">${formatVal(data.initialInv, inp.dispUnit)}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="col-6">
+                            <table class="table table-sm ${inp.gridClass}">
+                                <thead><tr><th colspan="2">Project Outlay & Key Viability Ratios</th></tr></thead>
+                                <tbody>
+                                    <tr><td>Fixed Assets Outlay</td><td class="text-end">${formatVal(data.initialFA, inp.dispUnit)}</td></tr>
+                                    <tr><td>Working Capital Outlay</td><td class="text-end">${formatVal(inp.wcTotal, inp.dispUnit)}</td></tr>
+                                    <tr class="fw-bold"><td>Total Project Outlay</td><td class="text-end">${formatVal(data.initialInv, inp.dispUnit)}</td></tr>
+                                    ${inp.mode !== 'od' ? `<tr><td>Average DSCR (Term + Total Debt)</td><td class="text-end fw-bold">${numFormat.format(data.avgDscr)} : 1</td></tr>` : ''}
+                                    ${inp.odLimit > 0 ? `<tr><td>Average ISCR (Interest Coverage)</td><td class="text-end fw-bold">${numFormat.format(data.avgIscr)} : 1</td></tr>` : ''}
+                                    <tr><td>Average Return on Investment (ROI)</td><td class="text-end fw-bold">${numFormat.format(avgRoi)}%</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="comment-box mt-2">
+                        <b>Repayment & Servicing Structure:</b>
+                        ${inp.tlAmt > 0 ? `Term Loan of ${rsFormatter.format(inp.tlAmt)} is repayable in ${inp.term * 12} monthly installments (EMI: ${rsFormatter.format(data.emi)}/mo). ` : ''}
+                        ${inp.odLimit > 0 ? `Working Capital Overdraft limit of ${rsFormatter.format(inp.odLimit)} is a revolving facility subject to annual renewal, with interest serviced monthly (approx. ${rsFormatter.format(data.annualOdInterest / 12)}/mo at ${inp.odUtil}% utilization).` : ''}
+                    </div>
+                </div>
+            `;
+
+            let html = glanceHtml;
+            let anxNum = 1;
+
+            // Annexure 1: Projected Profitability Statement
+            let plRows = [
+                ['<span class="fw-bold">Gross Receipts / Sales</span>', ...data.pl.map(p => p.sales)],
+                ['Less: Cost of Goods Sold / Direct Exp', ...data.pl.map(p => p.cogs)],
+                ['<span class="fw-bold">Gross Profit</span>', ...data.pl.map(p => p.gp)]
+            ];
+            inp.expenses.forEach((e, idx) => {
+                plRows.push([`Less: ${e.name}`, ...data.pl.map(p => p.expDetails[idx].amt)]);
+            });
+            plRows.push(
+                ['<span class="fw-bold">Total Indirect Expenses</span>', ...data.pl.map(p => p.totalExps)],
+                ['<span class="fw-bold">Operating Profit / EBITDA</span>', ...data.pl.map(p => p.ebitda)],
+                ['Less: Depreciation', ...data.pl.map(p => p.d)]
+            );
+            if (inp.tlAmt > 0) plRows.push([`Less: Interest on Term Loan (@ ${inp.tlRate}%)`, ...data.pl.map(p => p.tlInt)]);
+            if (inp.odLimit > 0) plRows.push([`Less: Interest on Bank OD (@ ${inp.odRate}%, ${inp.odUtil}% util.)`, ...data.pl.map(p => p.odInt)]);
+            plRows.push(
+                ['<span class="fw-bold">Profit Before Tax (PBT)</span>', ...data.pl.map(p => p.pbt)],
+                ['Less: Income / Corporate Tax', ...data.pl.map(p => p.tax)],
+                ['<span class="fw-bold">Net Profit After Tax (PAT)</span>', ...data.pl.map(p => p.pat)]
+            );
+            html += buildTable(`Annexure ${anxNum++}: Projected Profitability Statement`, yearsHead, plRows, inp.gridClass, inp.dispUnit);
+
+            // Annexure 2: Projected Cash Flow Statement
+            let cfRows = [
+                ['Opening Cash & Bank Balance', ...data.cf.map(c => c.opCash)],
+                ['Add: Net Profit After Tax (PAT)', ...data.cf.map(c => c.pat)],
+                ['Add: Depreciation', ...data.cf.map(c => c.d)],
+                [inp.mode === 'od' ? 'Less: Term Principal Repayment (N/A for Revolving OD)' : 'Less: Term Loan Principal Repayment', ...data.cf.map(c => c.prin)],
+                ['Less: Proprietor / Partner Drawings', ...data.cf.map(c => c.draw)],
+                ['<span class="fw-bold">Closing Cash & Bank Balance</span>', ...data.cf.map(c => c.clCash)]
+            ];
+            html += buildTable(`Annexure ${anxNum++}: Projected Cash Flow Statement`, yearsHead, cfRows, inp.gridClass, inp.dispUnit);
+
+            // Annexure 3: Asset Depreciation (Only if Fixed Assets exist)
+            if (inp.assets.length > 0) {
+                let depRows = [];
+                data.deprSched.forEach(ds => {
+                    depRows.push([`<span class="fw-bold">Year ${ds.year}</span>`, '', '', '', '']);
+                    ds.assets.forEach(a => depRows.push([a.name, a.rate + '%', a.op, a.dep, a.cl]));
+                    if (ds.assets.length > 1) {
+                        depRows.push([
+                            '<span class="fw-bold">Total</span>', '', '',
+                            `<span class="fw-bold">${formatVal(ds.deprTotal, inp.dispUnit)}</span>`,
+                            `<span class="fw-bold">${formatVal(ds.wdvTotal, inp.dispUnit)}</span>`
+                        ]);
+                    }
+                });
+                html += buildTable(`Annexure ${anxNum++}: Detailed Asset Depreciation Schedule (WDV)`, ['Particulars', 'Rate', 'Opening WDV', 'Depreciation', 'Closing WDV'], depRows, inp.gridClass, inp.dispUnit);
+            }
+
+            // Annexure 4: Coverage Ratios (ISCR for OD Only, DSCR for TL Only, Both for Combined)
+            if (inp.mode === 'od') {
+                let iscrRows = data.coverage.map((c, i) => [
+                    `Year ${i + 1}`, c.pat, c.d, c.odInt, c.cashAccruals, c.odInt, numFormat.format(c.iscr)
+                ]);
+                let iscrComment = `
+                    <table class="layout-table w-100 mb-1">
+                        <tr>
+                            <td style="width: 58%;"><b>Formula:</b> <span class="formula">ISCR = <div class="fraction"><span>PAT + Depreciation + OD Interest</span><span class="fdn">Annual OD Interest</span></div></span></td>
+                            <td style="width: 42%;"><b>Average ISCR:</b> <span class="fw-bold">${numFormat.format(data.avgIscr)} : 1</span></td>
+                        </tr>
+                    </table>
+                    <div><b>Evaluation:</b> Because a standalone Working Capital OD has no scheduled principal EMI, servicing comfort is measured by ISCR. An average ISCR of <b>${numFormat.format(data.avgIscr)} : 1</b> (benchmark &gt; 2.00) confirms strong operational cash flow coverage.</div>`;
+                html += buildTable(`Annexure ${anxNum++}: Interest Service Coverage Ratio (ISCR)`, ['Year', 'PAT', 'Depreciation', 'OD Interest', 'Cash Accruals', 'Annual OD Int.', 'ISCR'], iscrRows, inp.gridClass, inp.dispUnit, iscrComment);
+            } else if (inp.mode === 'tl') {
+                let dscrRows = data.coverage.map((c, i) => [
+                    `Year ${i + 1}`, c.pat, c.d, c.tlInt, c.cashAccruals, c.debtService, numFormat.format(c.dscr)
+                ]);
+                let dscrComment = `
+                    <table class="layout-table w-100 mb-1">
+                        <tr>
+                            <td style="width: 58%;"><b>Formula:</b> <span class="formula">DSCR = <div class="fraction"><span>PAT + Depreciation + Interest</span><span class="fdn">Principal Repayment + Interest</span></div></span></td>
+                            <td style="width: 42%;"><b>Average DSCR:</b> <span class="fw-bold">${numFormat.format(data.avgDscr)} : 1</span></td>
+                        </tr>
+                    </table>
+                    <div><b>Evaluation:</b> The projected Average DSCR stands at <b>${numFormat.format(data.avgDscr)} : 1</b>, confirming comfortable cash accruals to service term loan obligations.</div>`;
+                html += buildTable(`Annexure ${anxNum++}: Debt Service Coverage Ratio (DSCR)`, ['Year', 'PAT', 'Depreciation', 'TL Interest', 'Cash Accruals', 'Repayment + Int.', 'DSCR'], dscrRows, inp.gridClass, inp.dispUnit, dscrComment);
+            } else {
+                let combRows = data.coverage.map((c, i) => [
+                    `Year ${i + 1}`, c.pat, c.d, c.totalInt, c.cashAccruals, c.debtService, numFormat.format(c.dscr), numFormat.format(c.iscr)
+                ]);
+                let combComment = `
+                    <div><b>Combined Servicing Evaluation:</b> Across both the Term Loan and Working Capital OD facilities, the unit achieves a 5-year Average DSCR of <b>${numFormat.format(data.avgDscr)} : 1</b> (covering TL principal + TL interest + OD interest) and an Average ISCR of <b>${numFormat.format(data.avgIscr)} : 1</b>.</div>`;
+                html += buildTable(`Annexure ${anxNum++}: Combined Debt & Interest Coverage (DSCR & ISCR)`, ['Year', 'PAT', 'Depr.', 'Total Int.', 'Cash Accruals', 'TL Prin + Total Int', 'DSCR', 'ISCR'], combRows, inp.gridClass, inp.dispUnit, combComment);
+            }
+
+            // Annexure 5: Term Loan Schedule (If TL exists)
+            if (inp.tlAmt > 0) {
+                let termMonths = inp.term * 12;
+                let unitText = inp.dispUnit === 'lakh' ? ' (₹ in Lakhs)' : inp.dispUnit === 'crore' ? ' (₹ in Crores)' : '';
+                let loanSummary = `
+                    <div class="mb-2 px-3 py-2 rounded" style="border: 1px solid #000; background-color: #f8fafc;">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center fw-bold text-dark" style="font-size: 0.9rem;">
+                            <div>Term Loan: <span class="fw-normal">${rsFormatter.format(inp.tlAmt)}</span></div>
+                            <div>Rate: <span class="fw-normal">${inp.tlRate}% p.a.</span></div>
+                            <div>Tenure: <span class="fw-normal">${inp.term} Years (${termMonths} EMIs)</span></div>
+                            <div>Monthly EMI: <span class="fw-normal">${rsFormatter.format(data.emi)} / mo</span></div>
+                        </div>
+                    </div>`;
+                let loanRows = data.loanSched.map(l => [`Year ${l.year}`, l.op, l.int, l.prin, l.close]);
+                html += `<div class="report-sheet"><div class="annexure-title">Annexure ${anxNum++}: Term Loan Interest & Repayment Schedule${unitText}</div>` + loanSummary;
+                html += `<table class="table table-bordered table-sm w-100 ${inp.gridClass}"><thead><tr><th>Year</th><th>Opening Balance</th><th>Interest</th><th>Principal Repayment</th><th>Closing Balance</th></tr></thead><tbody>`;
+                loanRows.forEach(r => {
+                    html += `<tr><td class="text-start">${r[0]}</td><td class="text-end">${formatVal(r[1], inp.dispUnit)}</td><td class="text-end">${formatVal(r[2], inp.dispUnit)}</td><td class="text-end">${formatVal(r[3], inp.dispUnit)}</td><td class="text-end">${formatVal(r[4], inp.dispUnit)}</td></tr>`;
+                });
+                html += `</tbody></table></div>`;
+            }
+
+            // Annexure: Working Capital MPBF Turnover Assessment (If OD exists)
+            if (inp.odLimit > 0) {
+                let mpbfRows = data.mpbf.map(m => [
+                    `Year ${m.year}`, m.sales, m.totalWcReq, m.minMargin, m.eligibleOd, m.requestedOd
+                ]);
+                let mpbfComment = `<div><b>Nayak Committee Turnover Method Assessment:</b> Under RBI MSME Working Capital norms (25% gross working capital requirement = 20% eligible bank finance + 5% promoter margin), Year 1 eligible bank finance is <b>${formatVal(data.mpbf[0].eligibleOd, inp.dispUnit)}</b> against the requested OD limit of <b>${formatVal(inp.odLimit, inp.dispUnit)}</b>.</div>`;
+                html += buildTable(`Annexure ${anxNum++}: Working Capital Assessment (Turnover Method / MPBF)`, ['Year', 'Projected Sales', '25% Total WC Req.', '5% Min. Margin', '20% Eligible Bank OD', 'Requested OD Limit'], mpbfRows, inp.gridClass, inp.dispUnit, mpbfComment);
+            }
+
+            // Annexure: Return on Investment (ROI)
+            let roiRows = data.pl.map((p, i) => [`Year ${i + 1}`, p.pat, data.initialInv, numFormat.format((p.pat / data.initialInv) * 100) + '%']);
+            let roiComment = `
+                <table class="layout-table w-100 mb-1">
+                    <tr>
+                        <td style="width: 58%;"><b>Formula:</b> <span class="formula">ROI = <div class="fraction"><span>Net Profit After Tax</span><span class="fdn">Total Project Capital Outlay</span></div> &times; 100</span></td>
+                        <td style="width: 42%;"><b>Average ROI:</b> <span class="fw-bold">${numFormat.format(avgRoi)}%</span></td>
+                    </tr>
+                </table>
+                <div><b>Evaluation:</b> The projected Average Return on Investment stands at <b>${numFormat.format(avgRoi)}%</b> on total capital employed of ${formatVal(data.initialInv, inp.dispUnit)}.</div>`;
+            html += buildTable(`Annexure ${anxNum++}: Return on Investment (ROI)`, ['Year', 'Net Profit (PAT)', 'Total Capital Outlay', 'ROI %'], roiRows, inp.gridClass, inp.dispUnit, roiComment);
+
+            // Annexure: Projected Balance Sheet
+            let bsRows = [
+                ['Proprietor / Capital Account', ...data.bs.map(b => b.cap)]
+            ];
+            if (inp.tlAmt > 0) bsRows.push(['Term Loan (Reducing Balance)', ...data.bs.map(b => b.tlLoan)]);
+            if (inp.odLimit > 0) bsRows.push(['Bank Overdraft Limit (Revolving WC)', ...data.bs.map(b => b.odLimit)]);
+            bsRows.push(
+                ['<span class="fw-bold">Total Liabilities</span>', ...data.bs.map(b => b.cap + b.tlLoan + b.odLimit)],
+                ['Fixed Assets (Net Block)', ...data.bs.map(b => b.fa)],
+                ['Working Capital (Stock & Debtors)', ...data.bs.map(b => b.wc)],
+                ['Cash & Bank Balance', ...data.bs.map(b => b.cash)],
+                ['<span class="fw-bold">Total Assets</span>', ...data.bs.map(b => b.fa + b.wc + b.cash)]
+            );
+            html += buildTable(`Annexure ${anxNum++}: Projected Balance Sheet`, yearsHead, bsRows, inp.gridClass, inp.dispUnit);
+
+            // Annexure: Payback Period
+            let pbRows = data.payback.map(p => [`Year ${p.year}`, p.inflow, p.cum, p.status]);
+            let paybackComment = `<div><b>Evaluation:</b> Based on projected cumulative operational cash inflows, the ${data.paybackStr}</div>`;
+            html += buildTable(`Annexure ${anxNum++}: Payback Period Calculation`, ['Year', 'Annual Cash Inflow', 'Cumulative Cash Inflow', 'Recovery Status'], pbRows, inp.gridClass, inp.dispUnit, paybackComment);
+
+            document.getElementById('reportContent').innerHTML = html;
+        }
+    </script>
+</body>
+</html>
