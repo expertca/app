@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StatementFlow — Multi-Bank PDF Statement to Excel Converter</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- SheetJS (xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+      transform: scale(1.005);
+    }
+    .editable-cell:hover { background-color: #f1f5f9; cursor: text; }
+    .editable-cell:focus-within {
+      background-color: #ffffff;
+      outline: 2px solid #6366f1;
+      outline-offset: -2px;
+      border-radius: 4px;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Password Prompt Modal -->
+  <div id="password-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-fade-in">
+      <div class="p-6">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-slate-900">Password-Protected PDF</h3>
+            <p class="text-xs text-slate-500">Enter the document password to unlock and parse locally.</p>
+          </div>
+        </div>
+        <form id="modal-password-form" class="space-y-4">
+          <div>
+            <label for="modal-password-input" class="block text-xs font-medium text-slate-700 mb-1.5">PDF Password</label>
+            <input type="password" id="modal-password-input" placeholder="e.g., DOB or Account number"
+              class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 transition"
+              autocomplete="off" required />
+            <p id="modal-pw-error" class="mt-2 text-xs text-rose-600 hidden">Incorrect password. Please try again.</p>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" id="cancel-modal-pw" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-sm transition">Unlock &amp; Parse</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-slate-900 tracking-tight leading-tight">StatementFlow</h1>
+          <p class="text-[11px] text-slate-500 font-medium leading-tight">Multi-Bank PDF to Excel Converter</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          100% Local Processing
+        </div>
+        <button id="btn-sample-top" class="px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition">
+          Try Sample Data
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Upload & Profile Section -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+      <div id="drop-zone" class="border-2 border-dashed border-slate-300 rounded-2xl p-6 sm:p-8 text-center transition-all hover:border-brand-400 hover:bg-slate-50/70 cursor-pointer">
+        <input type="file" id="file-input" accept="application/pdf,.pdf" class="hidden" />
+        <div class="mx-auto w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3 border border-brand-100">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+        </div>
+        <h2 class="text-base sm:text-lg font-semibold text-slate-900 mb-1">
+          Drop your Bank Statement PDF here, or <span class="text-brand-600 underline underline-offset-2">browse</span>
+        </h2>
+        <p class="text-xs text-slate-500 max-w-xl mx-auto mb-5">
+          Supports password-protected PDFs, multiple bank formats (Sr No + Dual Date, HDFC, ICICI, SBI, Axis, US/UK Generic), page skipping, and manual header/column fixing.
+        </p>
+
+        <!-- Controls inside Upload Zone -->
+        <div class="max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-3 text-left" onclick="event.stopPropagation()">
+          <div>
+            <label for="bank-profile-select" class="block text-[11px] font-medium text-slate-600 mb-1">Bank Format Profile</label>
+            <select id="bank-profile-select" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="auto">Auto-Detect Best Match</option>
+              <option value="indian_srno_dual">Indian Bank (Sr No + Dual Date)</option>
+              <option value="hdfc">HDFC Bank Style</option>
+              <option value="icici">ICICI Bank Style</option>
+              <option value="sbi">SBI Style</option>
+              <option value="axis">Axis Bank Style</option>
+              <option value="generic_signed">US / UK / Generic (Signed/DrCr)</option>
+            </select>
+          </div>
+          <div>
+            <label for="upfront-password" class="block text-[11px] font-medium text-slate-600 mb-1">PDF Password (optional)</label>
+            <input type="password" id="upfront-password" placeholder="Enter if encrypted"
+              class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="currency-select" class="block text-[11px] font-medium text-slate-600 mb-1">Display Currency</label>
+            <select id="currency-select" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="₹">INR (₹)</option>
+              <option value="$">USD ($)</option>
+              <option value="€">EUR (€)</option>
+              <option value="£">GBP (£)</option>
+              <option value="">None (Numeric)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div id="progress-container" class="hidden mt-4 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+        <div class="flex items-center justify-between mb-1.5">
+          <span id="progress-label" class="text-xs font-medium text-slate-700">Analyzing PDF...</span>
+          <span id="progress-pct" class="text-xs font-semibold text-brand-600 tabular-nums">0%</span>
+        </div>
+        <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+          <div id="progress-bar" class="bg-brand-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Page Manager & Header Inspector (visible once a PDF is loaded) -->
+    <section id="inspector-section" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-fade-in">
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-900">Page &amp; Header Controls</h3>
+          <p class="text-[11px] text-slate-500">Skip cover/account-detail pages or override the header row &amp; re-parse instantly.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-toggle-lines" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition">
+            Show Line Inspector
+          </button>
+          <button id="btn-reparse" class="px-3.5 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg shadow-sm transition">
+            Re-Parse PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Page Include/Skip Strip -->
+      <div id="page-strip" class="p-4 flex flex-wrap items-center gap-2 border-b border-slate-100"></div>
+
+      <!-- Optional Line Inspector to Pick Header Row Manually -->
+      <div id="line-inspector-panel" class="hidden p-4 bg-slate-50/60 max-h-64 overflow-y-auto space-y-1 text-[11px] font-mono">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- Results Dashboard -->
+    <section id="dashboard-section" class="hidden space-y-5 animate-fade-in">
+
+      <!-- Action Bar -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="active-filename" class="text-sm font-semibold text-slate-900 truncate">Statement.pdf</h3>
+            <span id="detected-profile-badge" class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200"></span>
+            <span id="reconcile-badge" class="hidden px-2 py-0.5 text-[11px] font-medium rounded-full"></span>
+          </div>
+          <p id="active-meta" class="text-xs text-slate-500 mt-0.5">0 pages parsed</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 cursor-pointer select-none">
+            <input type="checkbox" id="include-summary-toggle" checked class="rounded text-brand-600 focus:ring-brand-500" />
+            Summary Sheet
+          </label>
+          <button id="btn-export-csv" class="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition">
+            Export CSV
+          </button>
+          <button id="btn-export-xlsx" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition">
+            Export Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-1">Transactions</p>
+          <p id="kpi-count" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-1">Total Debits</p>
+          <p id="kpi-debits" class="text-xl sm:text-2xl font-bold text-rose-600 tabular-nums">0.00</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-1">Total Credits</p>
+          <p id="kpi-credits" class="text-xl sm:text-2xl font-bold text-emerald-600 tabular-nums">0.00</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-1">Net Flow</p>
+          <p id="kpi-net" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">0.00</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm col-span-2 lg:col-span-1">
+          <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-1">Date Range</p>
+          <p id="kpi-daterange" class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">—</p>
+        </div>
+      </div>
+
+      <!-- Data Table Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+          <input type="text" id="search-input" placeholder="Search description, date, ref, or amount..."
+            class="w-full sm:max-w-md px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <div class="flex items-center gap-2">
+            <button id="btn-add-row" class="px-3 py-2 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition">
+              + Add Row
+            </button>
+            <button id="btn-clear-data" class="px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition">
+              New File
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[540px]">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+              <tr>
+                <th class="py-3 px-3 w-12 text-center">Sr No</th>
+                <th class="py-3 px-3 w-28">Txn Date</th>
+                <th class="py-3 px-3 w-28">Value Date</th>
+                <th class="py-3 px-3 min-w-[260px]">Description</th>
+                <th class="py-3 px-3 w-32">Cheque / Ref</th>
+                <th class="py-3 px-3 text-right w-28">Debit</th>
+                <th class="py-3 px-3 text-right w-28">Credit</th>
+                <th class="py-3 px-3 text-right w-32">Balance</th>
+                <th class="py-3 px-3 w-12 text-center">Del</th>
+              </tr>
+            </thead>
+            <tbody id="tx-table-body" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. INITIALIZATION, BANK PROFILES & STATE
+    // =========================================================================
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const BANK_PROFILES = {
+      indian_srno_dual: {
+        name: 'Indian Bank (Sr No + Dual Date)',
+        keywords: ['sr no', 'transaction date', 'value date', 'cheque number', 'debit', 'credit', 'balance'],
+      },
+      hdfc: {
+        name: 'HDFC Bank Style',
+        keywords: ['narration', 'chq./ref.no.', 'value dt', 'withdrawal amt.', 'deposit amt.', 'closing balance'],
+      },
+      icici: {
+        name: 'ICICI Bank Style',
+        keywords: ['s no.', 'transaction remarks', 'cheque number', 'withdrawal amount', 'deposit amount', 'balance'],
+      },
+      sbi: {
+        name: 'SBI Style',
+        keywords: ['txn date', 'value date', 'description', 'ref no./cheque no.', 'debit', 'credit', 'balance'],
+      },
+      axis: {
+        name: 'Axis Bank Style',
+        keywords: ['tran date', 'chq no', 'particulars', 'dr', 'cr', 'bal'],
+      },
+      generic_signed: {
+        name: 'US / UK / Generic',
+        keywords: ['date', 'description', 'amount', 'balance'],
+      },
+    };
+
+    const state = {
+      transactions: [],
+      rawLines: [],          // Extracted lines from PDF across all pages
+      skippedPages: new Set(),
+      manualHeaderSig: null,
+      activeProfileKey: 'indian_srno_dual',
+      filename: 'Statement',
+      pageCount: 0,
+      currency: '₹',
+      searchQuery: '',
+      pendingFileBuffer: null,
+      pendingFileName: '',
+      nextId: 1,
+    };
+
+    const dom = {
+      dropZone: document.getElementById('drop-zone'),
+      fileInput: document.getElementById('file-input'),
+      profileSelect: document.getElementById('bank-profile-select'),
+      upfrontPw: document.getElementById('upfront-password'),
+      currencySelect: document.getElementById('currency-select'),
+      progressContainer: document.getElementById('progress-container'),
+      progressBar: document.getElementById('progress-bar'),
+      progressLabel: document.getElementById('progress-label'),
+      progressPct: document.getElementById('progress-pct'),
+      inspectorSection: document.getElementById('inspector-section'),
+      pageStrip: document.getElementById('page-strip'),
+      lineInspectorPanel: document.getElementById('line-inspector-panel'),
+      dashboard: document.getElementById('dashboard-section'),
+      tableBody: document.getElementById('tx-table-body'),
+      searchInput: document.getElementById('search-input'),
+      activeFilename: document.getElementById('active-filename'),
+      activeMeta: document.getElementById('active-meta'),
+      detectedProfileBadge: document.getElementById('detected-profile-badge'),
+      reconcileBadge: document.getElementById('reconcile-badge'),
+      kpiCount: document.getElementById('kpi-count'),
+      kpiDebits: document.getElementById('kpi-debits'),
+      kpiCredits: document.getElementById('kpi-credits'),
+      kpiNet: document.getElementById('kpi-net'),
+      kpiDateRange: document.getElementById('kpi-daterange'),
+      pwModal: document.getElementById('password-modal'),
+      modalPwForm: document.getElementById('modal-password-form'),
+      modalPwInput: document.getElementById('modal-password-input'),
+      modalPwError: document.getElementById('modal-pw-error'),
+      cancelModalPw: document.getElementById('cancel-modal-pw'),
+      includeSummaryToggle: document.getElementById('include-summary-toggle'),
+    };
+
+    // =========================================================================
+    // 2. UTILITIES
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warning: 'bg-amber-500 text-white border-amber-400',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-medium animate-fade-in ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setProgress(pct, label) {
+      dom.progressContainer.classList.remove('hidden');
+      dom.progressBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+      dom.progressPct.textContent = `${Math.round(pct)}%`;
+      if (label) dom.progressLabel.textContent = label;
+    }
+
+    function hideProgress() {
+      dom.progressContainer.classList.add('hidden');
+    }
+
+    function formatMoney(num) {
+      if (num === null || num === undefined || isNaN(num)) return '';
+      const f = Number(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return state.currency ? `${state.currency}${f}` : f;
+    }
+
+    // =========================================================================
+    // 3. FILE UPLOAD & PASSWORD HANDLING
+    // =========================================================================
+    dom.dropZone.addEventListener('click', () => dom.fileInput.click());
+    dom.dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dom.dropZone.classList.add('drop-active'); });
+    dom.dropZone.addEventListener('dragleave', () => dom.dropZone.classList.remove('drop-active'));
+    dom.dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dom.dropZone.classList.remove('drop-active');
+      const file = e.dataTransfer.files?.[0];
+      if (file) handleFile(file);
+    });
+    dom.fileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleFile(file);
+      dom.fileInput.value = '';
+    });
+
+    async function handleFile(file) {
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Please select a valid PDF file.', 'error');
+        return;
+      }
+      state.pendingFileBuffer = await file.arrayBuffer();
+      state.pendingFileName = file.name.replace(/\.pdf$/i, '');
+      state.skippedPages.clear();
+      state.manualHeaderSig = null;
+      await loadPdf(state.pendingFileBuffer, dom.upfrontPw.value.trim(), false);
+    }
+
+    function openPasswordModal(isRetry = false) {
+      dom.pwModal.classList.remove('hidden');
+      dom.pwModal.classList.add('flex');
+      dom.modalPwError.classList.toggle('hidden', !isRetry);
+      dom.modalPwInput.focus();
+    }
+
+    function closePasswordModal() {
+      dom.pwModal.classList.add('hidden');
+      dom.pwModal.classList.remove('flex');
+      dom.modalPwInput.value = '';
+    }
+
+    dom.cancelModalPw.addEventListener('click', () => { closePasswordModal(); hideProgress(); });
+    dom.modalPwForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.pendingFileBuffer) return;
+      await loadPdf(state.pendingFileBuffer, dom.modalPwInput.value, true);
+    });
+
+    async function loadPdf(arrayBuffer, password, fromModal) {
+      setProgress(10, 'Unlocking & reading PDF...');
+      try {
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0), password: password || undefined }).promise;
+        if (fromModal) closePasswordModal();
+
+        state.pageCount = pdf.numPages;
+        state.filename = state.pendingFileName || 'Statement';
+        state.rawLines = [];
+
+        for (let p = 1; p <= pdf.numPages; p++) {
+          setProgress(15 + (p / pdf.numPages) * 65, `Extracting page ${p} of ${pdf.numPages}...`);
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          const items = content.items
+            .filter((it) => it.str && it.str.trim() !== '')
+            .map((it) => ({ str: it.str.trim(), x: it.transform[4], y: it.transform[5], h: it.height || 8 }));
+          state.rawLines.push(...groupItemsIntoLines(items, p));
+        }
+
+        hideProgress();
+        renderPageStrip();
+        renderLineInspector();
+        dom.inspectorSection.classList.remove('hidden');
+        runParser();
+      } catch (err) {
+        hideProgress();
+        if (err && (err.name === 'PasswordException' || err.code === 1 || err.code === 2)) {
+          openPasswordModal(err.code === 2 || (fromModal && password));
+          return;
+        }
+        showToast('Failed to parse PDF: ' + (err.message || 'Unknown error'), 'error');
+      }
+    }
+
+    function groupItemsIntoLines(items, pageNum) {
+      if (items.length === 0) return [];
+      const sorted = [...items].sort((a, b) => (Math.abs(a.y - b.y) > 3.5 ? b.y - a.y : a.x - b.x));
+      const lines = [];
+      for (const item of sorted) {
+        const last = lines[lines.length - 1];
+        if (last && Math.abs(last.y - item.y) <= Math.max(3.5, (item.h || 8) * 0.45)) {
+          last.items.push(item);
+        } else {
+          lines.push({ page: pageNum, y: item.y, items: [item] });
+        }
+      }
+      return lines.map((l) => {
+        l.items.sort((a, b) => a.x - b.x);
+        l.text = l.items.map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim();
+        return l;
+      });
+    }
+
+    // =========================================================================
+    // 4. PAGE MANAGER & LINE INSPECTOR
+    // =========================================================================
+    function renderPageStrip() {
+      let html = '';
+      for (let p = 1; p <= state.pageCount; p++) {
+        const skipped = state.skippedPages.has(p);
+        html += `<button type="button" data-page="${p}" class="page-toggle-btn px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+          skipped ? 'bg-slate-100 text-slate-400 border-slate-200 line-through' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        }">Page ${p} (${skipped ? 'Skipped' : 'Included'})</button>`;
+      }
+      dom.pageStrip.innerHTML = html;
+      dom.pageStrip.querySelectorAll('.page-toggle-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = Number(btn.dataset.page);
+          if (state.skippedPages.has(p)) state.skippedPages.delete(p);
+          else state.skippedPages.add(p);
+          renderPageStrip();
+        });
+      });
+    }
+
+    function renderLineInspector() {
+      const sample = state.rawLines.slice(0, 60);
+      dom.lineInspectorPanel.innerHTML = sample.map((l) => `
+        <div class="flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-white border border-transparent hover:border-slate-200">
+          <span class="truncate text-slate-700"><span class="text-slate-400 mr-2">[P${l.page}]</span>${escapeHtml(l.text)}</span>
+          <button type="button" data-sig="${escapeHtml(l.text.toLowerCase())}" class="set-header-btn shrink-0 px-2 py-0.5 text-[10px] font-sans font-medium bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100">
+            Set as Header
+          </button>
+        </div>
+      `).join('');
+
+      dom.lineInspectorPanel.querySelectorAll('.set-header-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.manualHeaderSig = btn.dataset.sig;
+          showToast('Header row updated. Re-parsing...', 'info');
+          runParser();
+        });
+      });
+    }
+
+    document.getElementById('btn-toggle-lines').addEventListener('click', (e) => {
+      const hidden = dom.lineInspectorPanel.classList.toggle('hidden');
+      e.target.textContent = hidden ? 'Show Line Inspector' : 'Hide Line Inspector';
+    });
+
+    document.getElementById('btn-reparse').addEventListener('click', () => runParser());
+
+    // =========================================================================
+    // 5. MULTI-BANK PARSING ENGINE (Handles Sr No, Dual Dates, '-', CR/DR)
+    // =========================================================================
+    const DATE_TOKEN_RE = /^(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}|\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2})/;
+    const AMOUNT_RE = /^[+\-−]?(?:[$€£₹]|Rs\.?)?\s*\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?\s*(?:CR|DR|Cr|Dr)?$|^[+\-−]?(?:[$€£₹]|Rs\.?)?\s*\d+\.\d{1,2}\s*(?:CR|DR|Cr|Dr)?$/i;
+
+    function detectBestProfile(lines) {
+      const selected = dom.profileSelect.value;
+      if (selected !== 'auto') return selected;
+      const corpus = lines.slice(0, 80).map((l) => l.text.toLowerCase()).join(' ');
+      let bestKey = 'indian_srno_dual';
+      let bestScore = -1;
+      for (const [key, prof] of Object.entries(BANK_PROFILES)) {
+        const score = prof.keywords.reduce((acc, kw) => acc + (corpus.includes(kw) ? 1 : 0), 0);
+        if (score > bestScore) { bestScore = score; bestKey = key; }
+      }
+      return bestKey;
+    }
+
+    function parseNumToken(str) {
+      if (!str) return null;
+      const raw = str.trim();
+      if (raw === '-' || raw === '—') return { value: 0, abs: 0, drCr: null, isDash: true };
+      let drCr = null;
+      let cleaned = raw;
+      if (/\bDR\b/i.test(cleaned)) { drCr = 'DR'; cleaned = cleaned.replace(/\bDR\b/gi, ''); }
+      else if (/\bCR\b/i.test(cleaned)) { drCr = 'CR'; cleaned = cleaned.replace(/\bCR\b/gi, ''); }
+      const isNeg = cleaned.startsWith('-') || cleaned.startsWith('−');
+      cleaned = cleaned.replace(/[^0-9.]/g, '');
+      const val = parseFloat(cleaned);
+      if (isNaN(val)) return null;
+      return { value: isNeg ? -val : val, abs: Math.abs(val), drCr, isDash: false };
+    }
+
+    function runParser() {
+      const activeLines = state.rawLines.filter((l) => !state.skippedPages.has(l.page));
+      state.activeProfileKey = detectBestProfile(activeLines);
+      const txs = [];
+      let current = null;
+
+      for (const line of activeLines) {
+        const text = line.text.trim();
+        if (!text) continue;
+        if (state.manualHeaderSig && text.toLowerCase() === state.manualHeaderSig) continue;
+
+        // Strip optional leading serial number (e.g., "5 03 Apr 2025 ...")
+        let srNo = '';
+        let rest = text;
+        const srMatch = text.match(/^(\d{1,5})\s+(.+)$/);
+        if (srMatch && DATE_TOKEN_RE.test(srMatch[2])) {
+          srNo = srMatch[1];
+          rest = srMatch[2];
+        }
+
+        const dateMatch = rest.match(DATE_TOKEN_RE);
+        if (dateMatch) {
+          if (current) txs.push(current);
+          const txnDate = dateMatch[0].trim();
+          let afterDate = rest.slice(dateMatch[0].length).trim();
+
+          // Optional second Value Date
+          let valueDate = txnDate;
+          const valMatch = afterDate.match(DATE_TOKEN_RE);
+          if (valMatch) {
+            valueDate = valMatch[0].trim();
+            afterDate = afterDate.slice(valMatch[0].length).trim();
+          }
+
+          // Parse trailing amounts (supports '-' placeholders for empty Debit/Credit)
+          const tokens = afterDate.split(/\s+/);
+          const amounts = [];
+          const textTokens = [];
+
+          for (const tok of tokens) {
+            if (tok === '-' || tok === '—') {
+              amounts.push({ value: 0, abs: 0, drCr: null, isDash: true });
+            } else if (AMOUNT_RE.test(tok)) {
+              const p = parseNumToken(tok);
+              if (p) amounts.push(p);
+              else textTokens.push(tok);
+            } else if ((tok.toUpperCase() === 'CR' || tok.toUpperCase() === 'DR') && amounts.length > 0 && !amounts[amounts.length - 1].isDash) {
+              amounts[amounts.length - 1].drCr = tok.toUpperCase();
+            } else {
+              textTokens.push(tok);
+            }
+          }
+
+          let debit = 0, credit = 0, balance = null;
+          if (amounts.length >= 3) {
+            balance = amounts[amounts.length - 1].abs * (amounts[amounts.length - 1].drCr === 'DR' ? -1 : 1);
+            credit = amounts[amounts.length - 2].abs;
+            debit = amounts[amounts.length - 3].abs;
+          } else if (amounts.length === 2) {
+            balance = amounts[1].abs * (amounts[1].drCr === 'DR' ? -1 : 1);
+            const a = amounts[0];
+            if (a.drCr === 'CR') credit = a.abs;
+            else debit = a.abs;
+          } else if (amounts.length === 1) {
+            const a = amounts[0];
+            if (a.drCr === 'CR') credit = a.abs;
+            else debit = a.abs;
+          }
+
+          current = {
+            id: state.nextId++,
+            srNo,
+            date: txnDate,
+            valueDate,
+            description: textTokens.join(' ').trim() || '(No description)',
+            reference: '',
+            debit: Number(debit.toFixed(2)),
+            credit: Number(credit.toFixed(2)),
+            balance: balance !== null ? Number(balance.toFixed(2)) : null,
+            mismatch: false,
+          };
+        } else if (current && !/page\s+\d+|end of statement/i.test(text)) {
+          current.description = `${current.description} ${text}`.replace(/\s+/g, ' ').trim();
+        }
+      }
+      if (current) txs.push(current);
+
+      state.transactions = txs;
+      renderDashboard();
+      if (txs.length === 0) {
+        showToast('No transactions detected. Try skipping Page 1 or setting the Header Row in the Line Inspector.', 'warning');
+      } else {
+        showToast(`Parsed ${txs.length} transactions using ${BANK_PROFILES[state.activeProfileKey].name}.`, 'success');
+      }
+    }
+
+    function reconcileBalances() {
+      let mismatches = 0;
+      for (let i = 0; i < state.transactions.length; i++) {
+        const curr = state.transactions[i];
+        curr.mismatch = false;
+        if (i === 0) continue;
+        const prev = state.transactions[i - 1];
+        if (prev.balance !== null && curr.balance !== null) {
+          const expFwd = Number((prev.balance - curr.debit + curr.credit).toFixed(2));
+          if (Math.abs(expFwd - curr.balance) > 0.05) {
+            curr.mismatch = true;
+            mismatches++;
+          }
+        }
+      }
+      return mismatches;
+    }
+
+    // =========================================================================
+    // 6. DASHBOARD RENDERING & EDITING
+    // =========================================================================
+    function renderDashboard() {
+      dom.dashboard.classList.remove('hidden');
+      dom.activeFilename.textContent = `${state.filename}.pdf`;
+      dom.activeMeta.textContent = `${state.pageCount} page(s) • ${state.transactions.length} transactions`;
+      dom.detectedProfileBadge.textContent = BANK_PROFILES[state.activeProfileKey]?.name || 'Custom';
+
+      const mismatches = reconcileBalances();
+      if (mismatches === 0 && state.transactions.some((t) => t.balance !== null)) {
+        dom.reconcileBadge.className = 'px-2 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+        dom.reconcileBadge.textContent = '✓ Balances Reconciled';
+        dom.reconcileBadge.classList.remove('hidden');
+      } else if (mismatches > 0) {
+        dom.reconcileBadge.className = 'px-2 py-0.5 text-[11px] font-medium rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+        dom.reconcileBadge.textContent = `⚠ ${mismatches} Flag(s)`;
+        dom.reconcileBadge.classList.remove('hidden');
+      } else {
+        dom.reconcileBadge.classList.add('hidden');
+      }
+
+      const totDeb = state.transactions.reduce((s, t) => s + (t.debit || 0), 0);
+      const totCred = state.transactions.reduce((s, t) => s + (t.credit || 0), 0);
+      const net = totCred - totDeb;
+
+      dom.kpiCount.textContent = state.transactions.length.toLocaleString();
+      dom.kpiDebits.textContent = formatMoney(totDeb);
+      dom.kpiCredits.textContent = formatMoney(totCred);
+      dom.kpiNet.textContent = (net >= 0 ? '+' : '') + formatMoney(net);
+      dom.kpiNet.className = `text-xl sm:text-2xl font-bold tabular-nums ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+      dom.kpiDateRange.textContent = state.transactions.length
+        ? `${state.transactions[0].date} → ${state.transactions[state.transactions.length - 1].date}`
+        : '—';
+
+      renderTable();
+    }
+
+    function renderTable() {
+      const q = state.searchQuery.toLowerCase().trim();
+      const rows = state.transactions.filter((t) =>
+        !q || [t.srNo, t.date, t.valueDate, t.description, t.reference, t.debit, t.credit, t.balance]
+          .some((v) => String(v ?? '').toLowerCase().includes(q))
+      );
+
+      dom.tableBody.innerHTML = rows.map((tx, i) => `
+        <tr data-id="${tx.id}" class="${tx.mismatch ? 'bg-amber-50/70' : 'hover:bg-slate-50/80'}">
+          <td class="py-2.5 px-3 text-center font-mono text-[11px] text-slate-500 editable-cell" contenteditable="true" data-field="srNo">${escapeHtml(tx.srNo || i + 1)}</td>
+          <td class="py-2.5 px-3 font-mono text-[11px] whitespace-nowrap editable-cell" contenteditable="true" data-field="date">${escapeHtml(tx.date)}</td>
+          <td class="py-2.5 px-3 font-mono text-[11px] whitespace-nowrap editable-cell" contenteditable="true" data-field="valueDate">${escapeHtml(tx.valueDate || tx.date)}</td>
+          <td class="py-2.5 px-3 text-slate-800 editable-cell" contenteditable="true" data-field="description">${escapeHtml(tx.description)}</td>
+          <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500 editable-cell" contenteditable="true" data-field="reference">${escapeHtml(tx.reference)}</td>
+          <td class="py-2.5 px-3 text-right font-mono tabular-nums ${tx.debit > 0 ? 'text-rose-600 font-medium' : 'text-slate-300'} editable-cell" contenteditable="true" data-field="debit">${tx.debit > 0 ? tx.debit.toFixed(2) : '-'}</td>
+          <td class="py-2.5 px-3 text-right font-mono tabular-nums ${tx.credit > 0 ? 'text-emerald-600 font-medium' : 'text-slate-300'} editable-cell" contenteditable="true" data-field="credit">${tx.credit > 0 ? tx.credit.toFixed(2) : '-'}</td>
+          <td class="py-2.5 px-3 text-right font-mono tabular-nums font-medium editable-cell" contenteditable="true" data-field="balance">${tx.balance !== null ? tx.balance.toFixed(2) : ''}</td>
+          <td class="py-2.5 px-3 text-center">
+            <button class="btn-del text-slate-400 hover:text-rose-600" data-id="${tx.id}" title="Delete row">✕</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    dom.tableBody.addEventListener('blur', (e) => {
+      const cell = e.target.closest('[contenteditable="true"]');
+      if (!cell) return;
+      const id = Number(cell.closest('tr').dataset.id);
+      const field = cell.dataset.field;
+      const tx = state.transactions.find((t) => t.id === id);
+      if (!tx) return;
+      const raw = cell.textContent.trim();
+      if (field === 'debit' || field === 'credit') {
+        const n = parseFloat(raw.replace(/[^0-9.\-]/g, ''));
+        tx[field] = isNaN(n) ? 0 : Math.abs(n);
+      } else if (field === 'balance') {
+        const n = parseFloat(raw.replace(/[^0-9.\-]/g, ''));
+        tx[field] = isNaN(n) ? null : n;
+      } else {
+        tx[field] = raw;
+      }
+      renderDashboard();
+    }, true);
+
+    dom.tableBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-del');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      state.transactions = state.transactions.filter((t) => t.id !== id);
+      renderDashboard();
+    });
+
+    dom.searchInput.addEventListener('input', (e) => { state.searchQuery = e.target.value; renderTable(); });
+    dom.currencySelect.addEventListener('change', (e) => { state.currency = e.target.value; if (state.transactions.length) renderDashboard(); });
+    dom.profileSelect.addEventListener('change', () => { if (state.rawLines.length) runParser(); });
+
+    document.getElementById('btn-add-row').addEventListener('click', () => {
+      const last = state.transactions[state.transactions.length - 1];
+      state.transactions.push({
+        id: state.nextId++,
+        srNo: String(state.transactions.length + 1),
+        date: last ? last.date : '01 Apr 2025',
+        valueDate: last ? last.valueDate : '01 Apr 2025',
+        description: 'New Transaction',
+        reference: '',
+        debit: 0,
+        credit: 0,
+        balance: last ? last.balance : 0,
+        mismatch: false,
+      });
+      renderDashboard();
+    });
+
+    document.getElementById('btn-clear-data').addEventListener('click', () => {
+      state.transactions = [];
+      state.rawLines = [];
+      dom.dashboard.classList.add('hidden');
+      dom.inspectorSection.classList.add('hidden');
+    });
+
+    // =========================================================================
+    // 7. EXPORT (.XLSX & .CSV)
+    // =========================================================================
+    document.getElementById('btn-export-xlsx').addEventListener('click', () => {
+      if (!state.transactions.length) return showToast('No transactions to export.', 'warning');
+      const wb = XLSX.utils.book_new();
+      if (dom.includeSummaryToggle.checked) {
+        const totDeb = state.transactions.reduce((a, t) => a + t.debit, 0);
+        const totCred = state.transactions.reduce((a, t) => a + t.credit, 0);
+        const wsSum = XLSX.utils.aoa_to_sheet([
+          ['StatementFlow Summary'],
+          ['File', `${state.filename}.pdf`],
+          ['Bank Profile', BANK_PROFILES[state.activeProfileKey]?.name || 'Custom'],
+          ['Transactions', state.transactions.length],
+          ['Total Debits', Number(totDeb.toFixed(2))],
+          ['Total Credits', Number(totCred.toFixed(2))],
+          ['Net Flow', Number((totCred - totDeb).toFixed(2))],
+        ]);
+        XLSX.utils.book_append_sheet(wb, wsSum, 'Summary');
+      }
+      const wsTx = XLSX.utils.json_to_sheet(state.transactions.map((t) => ({
+        'Sr no': t.srNo,
+        'Transaction date': t.date,
+        'Value date': t.valueDate || t.date,
+        'Description': t.description,
+        'Cheque number': t.reference,
+        'Debit': t.debit > 0 ? Number(t.debit.toFixed(2)) : null,
+        'Credit': t.credit > 0 ? Number(t.credit.toFixed(2)) : null,
+        'Balance': t.balance !== null ? Number(t.balance.toFixed(2)) : null,
+      })));
+      XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
+      XLSX.writeFile(wb, `${state.filename}_Converted.xlsx`);
+      showToast('Excel (.xlsx) downloaded!', 'success');
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      if (!state.transactions.length) return showToast('No transactions to export.', 'warning');
+      const header = 'Sr no,Transaction date,Value date,Description,Cheque number,Debit,Credit,Balance';
+      const rows = state.transactions.map((t) => [
+        t.srNo, `"${t.date}"`, `"${t.valueDate || t.date}"`,
+        `"${(t.description || '').replace(/"/g, '""')}"`,
+        `"${t.reference}"`,
+        t.debit > 0 ? t.debit.toFixed(2) : '',
+        t.credit > 0 ? t.credit.toFixed(2) : '',
+        t.balance !== null ? t.balance.toFixed(2) : '',
+      ].join(','));
+      const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${state.filename}_Converted.csv`;
+      a.click();
+      showToast('CSV downloaded!', 'success');
+    });
+
+    // =========================================================================
+    // 8. SAMPLE DATA (Exact layout from your screenshot)
+    // =========================================================================
+    document.getElementById('btn-sample-top').addEventListener('click', () => {
+      state.filename = 'Sample_Bank_Statement';
+      state.pageCount = 1;
+      state.activeProfileKey = 'indian_srno_dual';
+      state.nextId = 1;
+      state.transactions = [
+        { id: state.nextId++, srNo: '5', date: '03 Apr 2025', valueDate: '03 Apr 2025', description: 'MBK/509347710470/19:45:11/hajj', reference: '', debit: 10000.00, credit: 0, balance: 14506.89, mismatch: false },
+        { id: state.nextId++, srNo: '6', date: '03 Apr 2025', valueDate: '03 Apr 2025', description: 'NEFT-FDRLM8093092499-MOHAMMAD MANSOOR', reference: '', debit: 0, credit: 10000.00, balance: 24506.89, mismatch: false },
+        { id: state.nextId++, srNo: '7', date: '05 Apr 2025', valueDate: '05 Apr 2025', description: 'NEFT-ICIN409559052352-MOHAMMAD MANSOOR', reference: '', debit: 0, credit: 3000.00, balance: 27506.89, mismatch: false },
+        { id: state.nextId++, srNo: '8', date: '05 Apr 2025', valueDate: '05 Apr 2025', description: 'UPI/908399856206/23:24:14/UPI/9901315916-2@axl/Pa', reference: '', debit: 24500.00, credit: 0, balance: 3006.89, mismatch: false },
+      ];
+      renderDashboard();
+      showToast('Loaded sample data matching your screenshot layout!', 'success');
+    });
+  </script>
+</body>
+</html>
