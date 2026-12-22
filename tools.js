@@ -6,12 +6,6 @@ const tools = [
         icon: 'how_to_reg' // Material Icon name
     },
     {
-        name: 'ITR Billing',
-        description: 'Quickly enables to bill ITR filings',
-        html: 'itr-bills/index.html',
-        icon: 'receipt'
-    },
-    {
         name: 'Invoice Pro',
         description: 'Smart Invoicing Web Application',
         html: 'invoicePro/index.html',
@@ -36,9 +30,21 @@ const tools = [
         icon: 'content_paste_search'
     },
     {
-        name: 'FamLedger',
-        description: 'Godholi Family Accounts',
-        html: 'FamLedger/index.html',
-        icon: 'analytics'
+        name: 'PDF Studio',
+        description: 'PDF Multi Tool',
+        html: 'PdfStudio/index.html',
+        icon: 'picture_as_pdf_24'
+    },
+    {
+        name: 'Bank Statement Helper',
+        description: 'Conver Bank Statement PDF to Excel',
+        html: 'BankStatement/index.html',
+        icon: 'data_table_24'
+    },
+    {
+        name: 'Optipack',
+        description: 'Image Compress & Zip Tool',
+        html: 'Optipack/index.html',
+        icon: 'image_24'
     },
 ];
