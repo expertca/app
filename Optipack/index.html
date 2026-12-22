@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OptiPack — Exact KB Image Compressor & Folder Organizer</title>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            surface: {
+              950: '#070b14',
+              900: '#0f172a',
+              850: '#131d33',
+              800: '#1e293b',
+              700: '#334155',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <!-- JSZip for client-side ZIP packaging -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    /* Custom Scrollbars for sleek dark dashboard */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Checkerboard background for transparent images in preview/comparison */
+    .checkerboard {
+      background-color: #1e293b;
+      background-image: linear-gradient(45deg, #0f172a 25%, transparent 25%),
+                        linear-gradient(-45deg, #0f172a 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #0f172a 75%),
+                        linear-gradient(-45deg, transparent 75%, #0f172a 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    }
+
+    /* Comparison Slider Handle */
+    .compare-container { position: relative; overflow: hidden; user-select: none; touch-action: none; }
+    .compare-overlay { position: absolute; top: 0; left: 0; height: 100%; overflow: hidden; }
+    .compare-handle {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: #38bdf8;
+      cursor: ew-resize; z-index: 20; box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+    }
+    .compare-handle-btn {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 36px; height: 36px; border-radius: 9999px; background: #0f172a;
+      border: 2px solid #38bdf8; color: #38bdf8; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Drop highlight */
+    .drop-active {
+      border-color: #38bdf8 !important;
+      background-color: rgba(56, 189, 248, 0.08) !important;
+    }
+    .folder-drop-active {
+      background-color: rgba(56, 189, 248, 0.16) !important;
+      outline: 2px dashed #38bdf8;
+      outline-offset: -2px;
+    }
+  </style>
+</head>
+<body class="bg-surface-950 text-slate-100 font-sans antialiased overflow-x-hidden min-h-screen flex flex-col">
+
+  <!-- Hidden File Inputs -->
+  <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+  <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-surface-900/90 backdrop-blur border-b border-slate-800 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <button id="mobileMenuBtn" class="lg:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Toggle Sidebar">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+        <i data-lucide="package-check" class="w-5 h-5 text-white"></i>
+      </div>
+      <div class="truncate">
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">OptiPack</h1>
+          <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <i data-lucide="shield-check" class="w-3 h-3"></i> 100% Local Processing
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Exact KB Image Compressor &amp; Folder Organizer</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Zip Name Input -->
+      <div class="hidden md:flex items-center bg-surface-950 border border-slate-700/80 rounded-lg px-2.5 h-9 focus-within:border-sky-500 transition">
+        <i data-lucide="file-archive" class="w-4 h-4 text-slate-400 mr-2"></i>
+        <input id="zipFileName" type="text" value="compressed_photos" placeholder="archive-name"
+          class="bg-transparent text-xs text-slate-200 focus:outline-none w-36" />
+        <span class="text-xs text-slate-500">.zip</span>
+      </div>
+
+      <button id="compressAllBtn" class="inline-flex items-center gap-1.5 h-9 px-3 sm:px-4 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-medium text-white transition disabled:opacity-50 disabled:cursor-not-allowed">
+        <i data-lucide="zap" class="w-4 h-4 text-amber-400"></i>
+        <span class="hidden sm:inline">Re-Compress All</span>
+        <span class="sm:hidden">Compress</span>
+      </button>
+
+      <button id="exportZipBtn" class="inline-flex items-center gap-1.5 h-9 px-3 sm:px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        <i data-lucide="download" class="w-4 h-4"></i>
+        <span>Export ZIP</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <div class="flex-1 flex relative overflow-hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 bg-black/60 z-30 hidden lg:hidden"></div>
+
+    <!-- Left Sidebar: Folders & Compression Settings -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-80 bg-surface-900 border-r border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out h-[calc(100vh-4rem)] lg:h-auto">
+      <div class="flex-1 overflow-y-auto p-4 space-y-6">
+
+        <!-- Compression Settings Panel -->
+        <section class="bg-surface-950/70 border border-slate-800 rounded-xl p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-sky-400"></i>
+              Target Compression
+            </h2>
+            <span class="text-[11px] font-medium text-sky-400" id="activeTargetLabel">100 KB</span>
+          </div>
+
+          <!-- Target KB Input -->
+          <div>
+            <label for="targetKbInput" class="block text-xs text-slate-300 mb-1.5 font-medium">Fixed Target Size (KB)</label>
+            <div class="relative">
+              <input id="targetKbInput" type="number" min="5" max="10000" step="5" value="100"
+                class="w-full h-10 bg-surface-900 border border-slate-700 rounded-lg px-3 pr-10 text-sm font-semibold text-white focus:outline-none focus:border-sky-500 transition" />
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">KB</span>
+            </div>
+            <!-- Preset Chips -->
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button data-preset="30" class="preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">30 KB</button>
+              <button data-preset="50" class="preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">50 KB</button>
+              <button data-preset="100" class="preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-sky-600/20 text-sky-300 border border-sky-500/40 transition">100 KB</button>
+              <button data-preset="200" class="preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">200 KB</button>
+              <button data-preset="500" class="preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition">500 KB</button>
+            </div>
+          </div>
+
+          <!-- Output Format -->
+          <div>
+            <label for="formatSelect" class="block text-xs text-slate-300 mb-1.5 font-medium">Output Format</label>
+            <select id="formatSelect" class="w-full h-9 bg-surface-900 border border-slate-700 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-sky-500 transition">
+              <option value="image/jpeg" selected>JPEG (.jpg) — Best for exact KB</option>
+              <option value="image/webp">WebP (.webp) — High efficiency</option>
+              <option value="image/png">PNG (.png) — Lossless / Resize only</option>
+            </select>
+          </div>
+
+          <!-- Toggles & Max Dimensions -->
+          <div class="space-y-2.5 pt-1 border-t border-slate-800/80">
+            <label class="flex items-start gap-2.5 cursor-pointer group">
+              <input id="autoResizeToggle" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded border-slate-600 bg-surface-900 text-sky-500 focus:ring-sky-500 focus:ring-offset-0" />
+              <span class="text-xs text-slate-300 group-hover:text-white leading-snug">
+                Auto-resize dimensions if needed
+                <span class="block text-[11px] text-slate-500">Scales down smoothly if min quality still exceeds target KB.</span>
+              </span>
+            </label>
+
+            <label class="flex items-center gap-2.5 cursor-pointer group">
+              <input id="autoCompressOnUpload" type="checkbox" checked class="w-4 h-4 rounded border-slate-600 bg-surface-900 text-sky-500 focus:ring-sky-500 focus:ring-offset-0" />
+              <span class="text-xs text-slate-300 group-hover:text-white">Auto-compress on upload</span>
+            </label>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Max Width (px)</label>
+                <input id="maxWidthInput" type="number" min="100" max="8000" placeholder="Original"
+                  class="w-full h-8 bg-surface-900 border border-slate-700 rounded-lg px-2 text-xs text-white focus:outline-none focus:border-sky-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Max Height (px)</label>
+                <input id="maxHeightInput" type="number" min="100" max="8000" placeholder="Original"
+                  class="w-full h-8 bg-surface-900 border border-slate-700 rounded-lg px-2 text-xs text-white focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Folder Organizer Sidebar -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <i data-lucide="folder-tree" class="w-3.5 h-3.5 text-sky-400"></i>
+              Folders
+            </h2>
+            <button id="newFolderBtn" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 border border-sky-500/30 transition">
+              <i data-lucide="folder-plus" class="w-3 h-3"></i> New Folder
+            </button>
+          </div>
+
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Drag &amp; drop any image card onto a folder below to move it, or upload an entire local folder.
+          </p>
+
+          <!-- Folder Tree List -->
+          <div id="folderList" class="space-y-1"></div>
+        </section>
+      </div>
+
+      <!-- Sidebar Footer Privacy Note -->
+      <div class="p-3 border-t border-slate-800 bg-surface-950/60 text-[11px] text-slate-500 flex items-center gap-2">
+        <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-500 shrink-0"></i>
+        <span>Zero server uploads. Everything runs in your browser.</span>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col min-w-0 h-[calc(100vh-4rem)] overflow-y-auto p-4 sm:p-6 space-y-5">
+
+      <!-- Batch Progress Banner (hidden when idle) -->
+      <div id="progressBanner" class="hidden bg-surface-900 border border-sky-500/40 rounded-xl p-4 shadow-lg shadow-sky-900/20">
+        <div class="flex items-center justify-between gap-4 mb-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-4 h-4 border-2 border-sky-400 border-t-transparent rounded-full animate-spin shrink-0"></div>
+            <span id="progressText" class="text-xs sm:text-sm font-medium text-white truncate">Compressing images...</span>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span id="progressPercent" class="text-xs font-semibold text-sky-400">0%</span>
+            <button id="cancelBatchBtn" class="text-xs font-medium px-2.5 py-1 rounded-md bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 border border-rose-500/30 transition">
+              Cancel
+            </button>
+          </div>
+        </div>
+        <div class="w-full h-2 bg-surface-950 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Dropzone -->
+      <div id="dropzone" class="relative border-2 border-dashed border-slate-700/80 hover:border-sky-500/70 bg-surface-900/60 rounded-2xl p-6 sm:p-8 text-center transition-all cursor-pointer">
+        <div class="max-w-xl mx-auto flex flex-col items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
+            <i data-lucide="cloud-upload" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-semibold text-white">Drop images or folders here</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Uploading into <span id="uploadTargetFolderName" class="text-sky-400 font-medium">General</span> &bull; Supports JPG, PNG, WebP
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 mt-1">
+            <button type="button" id="uploadFilesBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition">
+              <i data-lucide="image-plus" class="w-4 h-4"></i> Select Images
+            </button>
+            <button type="button" id="uploadFolderBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+              <i data-lucide="folder-up" class="w-4 h-4 text-amber-400"></i> Upload Local Folder
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Workspace Header & Stats Bar -->
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-surface-900 border border-slate-800 rounded-xl p-4">
+        <div class="flex items-center justify-between sm:justify-start gap-3 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="folder-open" class="w-5 h-5 text-sky-400 shrink-0"></i>
+            <h2 id="currentViewTitle" class="text-base font-semibold text-white truncate">All Files</h2>
+            <span id="currentViewCount" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">0</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="openBulkRenameBtn" title="Batch rename images in current view" class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+              <i data-lucide="text-cursor-input" class="w-3 h-3 text-sky-400"></i> Bulk Rename
+            </button>
+            <div id="currentFolderActions" class="hidden items-center gap-1.5">
+              <button id="downloadFolderZipBtn" title="Download this folder as ZIP" class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-md bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 border border-sky-500/30 transition">
+                <i data-lucide="download" class="w-3 h-3"></i> Folder ZIP
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workspace Stats -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shrink-0">
+          <div class="bg-surface-950/70 border border-slate-800 rounded-lg px-3 py-2">
+            <span class="block text-[10px] text-slate-500 uppercase tracking-wider">Original</span>
+            <strong id="statOriginalSize" class="text-slate-200 font-semibold">0 KB</strong>
+          </div>
+          <div class="bg-surface-950/70 border border-slate-800 rounded-lg px-3 py-2">
+            <span class="block text-[10px] text-slate-500 uppercase tracking-wider">Compressed</span>
+            <strong id="statCompressedSize" class="text-sky-400 font-semibold">0 KB</strong>
+          </div>
+          <div class="bg-surface-950/70 border border-slate-800 rounded-lg px-3 py-2">
+            <span class="block text-[10px] text-slate-500 uppercase tracking-wider">Saved</span>
+            <strong id="statSaved" class="text-emerald-400 font-semibold">0.0%</strong>
+          </div>
+          <div class="bg-surface-950/70 border border-slate-800 rounded-lg px-3 py-2">
+            <span class="block text-[10px] text-slate-500 uppercase tracking-wider">Target Hit</span>
+            <strong id="statHitTarget" class="text-white font-semibold">0 / 0</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="flex-1 flex flex-col items-center justify-center text-center py-14 px-4 bg-surface-900/40 border border-slate-800/80 rounded-2xl">
+        <div class="w-14 h-14 rounded-2xl bg-slate-800/70 flex items-center justify-center text-slate-500 mb-3">
+          <i data-lucide="images" class="w-7 h-7"></i>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-300">No images in this view yet</h3>
+        <p class="text-xs text-slate-500 mt-1 max-w-sm">Drop images or upload a folder above to start compressing to your exact KB target.</p>
+      </div>
+
+      <!-- Image Grid -->
+      <div id="imageGrid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 pb-6"></div>
+    </main>
+  </div>
+
+  <!-- Before / After Comparison Modal -->
+  <div id="compareModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-surface-900 border border-slate-700 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-4 sm:px-6 py-3 border-b border-slate-800 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <i data-lucide="split-square-horizontal" class="w-4 h-4 text-sky-400 shrink-0"></i>
+          <h3 id="compareTitle" class="text-sm font-semibold text-white truncate">Compare Image</h3>
+        </div>
+        <button id="closeCompareBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Slider Body -->
+      <div class="flex-1 overflow-auto p-4 sm:p-6 flex items-center justify-center bg-surface-950/80">
+        <div id="compareContainer" class="compare-container checkerboard rounded-xl border border-slate-800 max-w-full max-h-[60vh]">
+          <img id="compareCompressedImg" src="" alt="Compressed" class="block max-w-full max-h-[60vh] object-contain pointer-events-none" />
+          <div id="compareOverlay" class="compare-overlay" style="width: 50%;">
+            <img id="compareOriginalImg" src="" alt="Original" class="block max-w-none pointer-events-none" />
+          </div>
+          <div id="compareHandle" class="compare-handle" style="left: 50%;">
+            <div class="compare-handle-btn">
+              <i data-lucide="move-horizontal" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <span class="absolute top-3 left-3 px-2 py-1 rounded-md bg-black/70 text-[11px] font-medium text-white backdrop-blur pointer-events-none">
+            Original: <strong id="compareOrigSize">—</strong>
+          </span>
+          <span class="absolute top-3 right-3 px-2 py-1 rounded-md bg-black/70 text-[11px] font-medium text-sky-400 backdrop-blur pointer-events-none">
+            Compressed: <strong id="compareCompSize">—</strong>
+          </span>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-4 sm:px-6 py-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+        <div class="flex flex-wrap items-center gap-4">
+          <span>Original: <strong id="compareOrigDim" class="text-white">—</strong></span>
+          <span>Compressed: <strong id="compareCompDim" class="text-sky-400">—</strong></span>
+          <span>Quality: <strong id="compareQuality" class="text-emerald-400">—</strong></span>
+        </div>
+        <button id="compareDownloadBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Compressed
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create / Rename Folder Modal -->
+  <div id="folderModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-surface-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="folderModalTitle" class="text-sm font-semibold text-white">Create New Folder</h3>
+        <button id="closeFolderModalBtn" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div>
+        <label for="folderNameInput" class="block text-xs text-slate-400 mb-1.5">Folder Name</label>
+        <input id="folderNameInput" type="text" placeholder="e.g., wedding_photos"
+          class="w-full h-10 bg-surface-950 border border-slate-700 rounded-lg px-3 text-sm text-white focus:outline-none focus:border-sky-500" />
+        <p class="text-[11px] text-slate-500 mt-1.5">Invalid archive characters (\ / : * ? " &lt; &gt; |) will be replaced automatically.</p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="cancelFolderModalBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Cancel</button>
+        <button id="saveFolderModalBtn" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">Save Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk / Batch Rename Modal -->
+  <div id="bulkRenameModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-surface-900 border border-slate-700 rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="text-cursor-input" class="w-4 h-4 text-sky-400"></i>
+            Bulk Rename Images
+          </h3>
+          <p id="bulkRenameScopeText" class="text-[11px] text-slate-400 mt-0.5">Renaming images in current view</p>
+        </div>
+        <button id="closeBulkRenameBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <!-- Scope & Pattern -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="bulkPrefixMode" class="block text-xs text-slate-300 mb-1">Prefix Source</label>
+            <select id="bulkPrefixMode" class="w-full h-9 bg-surface-950 border border-slate-700 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="custom" selected>Custom Prefix</option>
+              <option value="folder">Use Folder Name</option>
+            </select>
+          </div>
+          <div>
+            <label for="bulkPrefixInput" class="block text-xs text-slate-300 mb-1">Prefix Text</label>
+            <input id="bulkPrefixInput" type="text" placeholder="e.g., product" value="image"
+              class="w-full h-9 bg-surface-950 border border-slate-700 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-sky-500 disabled:opacity-50" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="bulkSeparatorInput" class="block text-xs text-slate-300 mb-1">Separator</label>
+            <input id="bulkSeparatorInput" type="text" value="_" maxlength="3"
+              class="w-full h-9 bg-surface-950 border border-slate-700 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label for="bulkStartNumInput" class="block text-xs text-slate-300 mb-1">Start At</label>
+            <input id="bulkStartNumInput" type="number" min="0" value="1"
+              class="w-full h-9 bg-surface-950 border border-slate-700 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label for="bulkPaddingSelect" class="block text-xs text-slate-300 mb-1">Zero Padding</label>
+            <select id="bulkPaddingSelect" class="w-full h-9 bg-surface-950 border border-slate-700 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="1">None (1, 2)</option>
+              <option value="2">2 digits (01, 02)</option>
+              <option value="3" selected>3 digits (001, 002)</option>
+              <option value="4">4 digits (0001, 0002)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Live Preview -->
+        <div>
+          <span class="block text-[11px] font-medium text-slate-400 mb-1.5">Live Preview (first 6 files)</span>
+          <div id="bulkRenamePreviewList" class="bg-surface-950 border border-slate-800 rounded-xl p-2.5 space-y-1.5 max-h-40 overflow-y-auto text-[11px]"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="cancelBulkRenameBtn" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Cancel</button>
+        <button id="applyBulkRenameBtn" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">Apply Rename</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    /**
+     * OptiPack — Client-Side Image Compression & Folder Organizer
+     * Single-file production architecture with exact-KB binary search compression,
+     * drag-and-drop folder hierarchy, live comparison modal, and JSZip export.
+     */
+
+    // --- State Management ---
+    const state = {
+      folders: [
+        { id: 'general', name: 'General', createdAt: Date.now() }
+      ],
+      selectedFolderId: 'ALL', // 'ALL' or folder.id
+      images: [], // Array of image records
+      isProcessing: false,
+      cancelRequested: false,
+      folderModalMode: 'create', // 'create' | 'rename'
+      folderModalTargetId: null,
+      compareImageId: null,
+    };
+
+    // --- DOM References ---
+    const els = {
+      fileInput: document.getElementById('fileInput'),
+      folderInput: document.getElementById('folderInput'),
+      mobileMenuBtn: document.getElementById('mobileMenuBtn'),
+      sidebar: document.getElementById('sidebar'),
+      sidebarBackdrop: document.getElementById('sidebarBackdrop'),
+      targetKbInput: document.getElementById('targetKbInput'),
+      activeTargetLabel: document.getElementById('activeTargetLabel'),
+      formatSelect: document.getElementById('formatSelect'),
+      autoResizeToggle: document.getElementById('autoResizeToggle'),
+      autoCompressOnUpload: document.getElementById('autoCompressOnUpload'),
+      maxWidthInput: document.getElementById('maxWidthInput'),
+      maxHeightInput: document.getElementById('maxHeightInput'),
+      folderList: document.getElementById('folderList'),
+      newFolderBtn: document.getElementById('newFolderBtn'),
+      dropzone: document.getElementById('dropzone'),
+      uploadFilesBtn: document.getElementById('uploadFilesBtn'),
+      uploadFolderBtn: document.getElementById('uploadFolderBtn'),
+      uploadTargetFolderName: document.getElementById('uploadTargetFolderName'),
+      currentViewTitle: document.getElementById('currentViewTitle'),
+      currentViewCount: document.getElementById('currentViewCount'),
+      currentFolderActions: document.getElementById('currentFolderActions'),
+      openBulkRenameBtn: document.getElementById('openBulkRenameBtn'),
+      downloadFolderZipBtn: document.getElementById('downloadFolderZipBtn'),
+      // Bulk Rename Modal
+      bulkRenameModal: document.getElementById('bulkRenameModal'),
+      bulkRenameScopeText: document.getElementById('bulkRenameScopeText'),
+      closeBulkRenameBtn: document.getElementById('closeBulkRenameBtn'),
+      cancelBulkRenameBtn: document.getElementById('cancelBulkRenameBtn'),
+      applyBulkRenameBtn: document.getElementById('applyBulkRenameBtn'),
+      bulkPrefixMode: document.getElementById('bulkPrefixMode'),
+      bulkPrefixInput: document.getElementById('bulkPrefixInput'),
+      bulkSeparatorInput: document.getElementById('bulkSeparatorInput'),
+      bulkStartNumInput: document.getElementById('bulkStartNumInput'),
+      bulkPaddingSelect: document.getElementById('bulkPaddingSelect'),
+      bulkRenamePreviewList: document.getElementById('bulkRenamePreviewList'),
+      statOriginalSize: document.getElementById('statOriginalSize'),
+      statCompressedSize: document.getElementById('statCompressedSize'),
+      statSaved: document.getElementById('statSaved'),
+      statHitTarget: document.getElementById('statHitTarget'),
+      emptyState: document.getElementById('emptyState'),
+      imageGrid: document.getElementById('imageGrid'),
+      progressBanner: document.getElementById('progressBanner'),
+      progressText: document.getElementById('progressText'),
+      progressPercent: document.getElementById('progressPercent'),
+      progressBar: document.getElementById('progressBar'),
+      cancelBatchBtn: document.getElementById('cancelBatchBtn'),
+      compressAllBtn: document.getElementById('compressAllBtn'),
+      exportZipBtn: document.getElementById('exportZipBtn'),
+      zipFileName: document.getElementById('zipFileName'),
+      // Compare Modal
+      compareModal: document.getElementById('compareModal'),
+      compareTitle: document.getElementById('compareTitle'),
+      compareContainer: document.getElementById('compareContainer'),
+      compareOverlay: document.getElementById('compareOverlay'),
+      compareHandle: document.getElementById('compareHandle'),
+      compareOriginalImg: document.getElementById('compareOriginalImg'),
+      compareCompressedImg: document.getElementById('compareCompressedImg'),
+      compareOrigSize: document.getElementById('compareOrigSize'),
+      compareCompSize: document.getElementById('compareCompSize'),
+      compareOrigDim: document.getElementById('compareOrigDim'),
+      compareCompDim: document.getElementById('compareCompDim'),
+      compareQuality: document.getElementById('compareQuality'),
+      compareDownloadBtn: document.getElementById('compareDownloadBtn'),
+      closeCompareBtn: document.getElementById('closeCompareBtn'),
+      // Folder Modal
+      folderModal: document.getElementById('folderModal'),
+      folderModalTitle: document.getElementById('folderModalTitle'),
+      folderNameInput: document.getElementById('folderNameInput'),
+      closeFolderModalBtn: document.getElementById('closeFolderModalBtn'),
+      cancelFolderModalBtn: document.getElementById('cancelFolderModalBtn'),
+      saveFolderModalBtn: document.getElementById('saveFolderModalBtn'),
+      toastContainer: document.getElementById('toastContainer'),
+    };
+
+    // --- Utilities ---
+    const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+    const sanitizeName = (name) => {
+      const cleaned = name.replace(/[\\/:*?"<>|]+/g, '_').trim();
+      return cleaned || 'untitled';
+    };
+
+    const formatBytes = (bytes) => {
+      if (!bytes || bytes <= 0) return '0 KB';
+      if (bytes < 1024) return `${bytes} B`;
+      const kb = bytes / 1024;
+      if (kb < 1024) return `${kb.toFixed(kb >= 100 ? 0 : 1)} KB`;
+      return `${(kb / 1024).toFixed(2)} MB`;
+    };
+
+    const getExtension = (mime) => {
+      if (mime === 'image/webp') return 'webp';
+      if (mime === 'image/png') return 'png';
+      return 'jpg';
+    };
+
+    const getOutputFilename = (origName, mime) => {
+      const base = origName.replace(/\.[^/.]+$/, '');
+      return `${sanitizeName(base)}.${getExtension(mime)}`;
+    };
+
+    const getBaseName = (filename) => filename.replace(/\.[^/.]+$/, '');
+
+    const applyImageRename = (item, newBaseName) => {
+      const cleanBase = sanitizeName(newBaseName);
+      const ext = getExtension(item.outputFormat || item.file.type);
+      item.customBaseName = cleanBase;
+      item.outputName = `${cleanBase}.${ext}`;
+    };
+
+    const getSettings = () => ({
+      targetKb: Math.max(5, Number(els.targetKbInput.value) || 100),
+      format: els.formatSelect.value,
+      autoResize: els.autoResizeToggle.checked,
+      maxWidth: Number(els.maxWidthInput.value) || null,
+      maxHeight: Number(els.maxHeightInput.value) || null,
+    });
+
+    const showToast = (message, type = 'info') => {
+      const colors = {
+        info: 'bg-surface-900 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
+        warning: 'bg-amber-950/90 border-amber-500/40 text-amber-200',
+        error: 'bg-rose-950/90 border-rose-500/40 text-rose-200',
+      };
+      const icons = {
+        info: 'info',
+        success: 'check-circle-2',
+        warning: 'alert-triangle',
+        error: 'x-circle',
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-medium backdrop-blur transition-all duration-200 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+      els.toastContainer.appendChild(toast);
+      lucide.createIcons({ nodes: [toast] });
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 220);
+      }, 3200);
+    };
+
+    const getOrCreateFolderByName = (name) => {
+      const clean = sanitizeName(name);
+      const existing = state.folders.find(f => f.name.toLowerCase() === clean.toLowerCase());
+      if (existing) return existing;
+      const folder = { id: uid(), name: clean, createdAt: Date.now() };
+      state.folders.push(folder);
+      return folder;
+    };
+
+    const getActiveUploadFolder = () => {
+      if (state.selectedFolderId === 'ALL') {
+        return state.folders[0] || getOrCreateFolderByName('General');
+      }
+      return state.folders.find(f => f.id === state.selectedFolderId) || state.folders[0];
+    };
+
+    // --- Core Compression Engine (Binary Search + Auto-Resize) ---
+    const loadImageFromBlob = (blob) => new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+
+    const canvasToBlob = (canvas, type, quality) =>
+      new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+
+    async function compressImageToTarget(file, settings, rotation = 0) {
+      const targetBytes = settings.targetKb * 1024;
+      const img = await loadImageFromBlob(file);
+
+      const normalizedRot = ((rotation % 360) + 360) % 360;
+      const isSwapped = normalizedRot === 90 || normalizedRot === 270;
+
+      const origW = isSwapped ? img.naturalHeight : img.naturalWidth;
+      const origH = isSwapped ? img.naturalWidth : img.naturalHeight;
+
+      let width = origW;
+      let height = origH;
+
+      // Apply optional maxWidth / maxHeight while preserving aspect ratio
+      if (settings.maxWidth && width > settings.maxWidth) {
+        const ratio = settings.maxWidth / width;
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      if (settings.maxHeight && height > settings.maxHeight) {
+        const ratio = settings.maxHeight / height;
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { alpha: settings.format !== 'image/jpeg' });
+
+      const drawAtDimensions = (w, h) => {
+        canvas.width = Math.max(1, Math.round(w));
+        canvas.height = Math.max(1, Math.round(h));
+        if (settings.format === 'image/jpeg') {
+          // Fill white background for transparent PNG/WebP converted to JPEG
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        if (normalizedRot !== 0) {
+          ctx.save();
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate((normalizedRot * Math.PI) / 180);
+          if (isSwapped) {
+            ctx.drawImage(img, -canvas.height / 2, -canvas.width / 2, canvas.height, canvas.width);
+          } else {
+            ctx.drawImage(img, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
+          }
+          ctx.restore();
+        } else {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        }
+      };
+
+      const binarySearchQuality = async (w, h) => {
+        drawAtDimensions(w, h);
+        if (settings.format === 'image/png') {
+          const blob = await canvasToBlob(canvas, 'image/png', 1);
+          return { blob, quality: 1, width: canvas.width, height: canvas.height };
+        }
+
+        // First test maximum quality (0.95)
+        let maxBlob = await canvasToBlob(canvas, settings.format, 0.95);
+        if (maxBlob && maxBlob.size <= targetBytes) {
+          return { blob: maxBlob, quality: 0.95, width: canvas.width, height: canvas.height };
+        }
+
+        // Binary search between minQuality and maxQuality
+        let low = 0.08;
+        let high = 0.95;
+        let bestBlob = null;
+        let bestQuality = low;
+
+        for (let i = 0; i < 8; i++) {
+          const mid = (low + high) / 2;
+          const blob = await canvasToBlob(canvas, settings.format, mid);
+          if (!blob) break;
+          if (blob.size <= targetBytes) {
+            bestBlob = blob;
+            bestQuality = mid;
+            low = mid; // Try higher quality while staying under target
+          } else {
+            high = mid; // Too large, reduce quality
+          }
+        }
+
+        if (!bestBlob) {
+          bestBlob = await canvasToBlob(canvas, settings.format, 0.08);
+          bestQuality = 0.08;
+        }
+        return { blob: bestBlob, quality: bestQuality, width: canvas.width, height: canvas.height };
+      };
+
+      let result = await binarySearchQuality(width, height);
+
+      // Progressive auto-resize loop if still over target KB
+      let attempts = 0;
+      const minDimension = 120;
+      while (
+        settings.autoResize &&
+        result.blob &&
+        result.blob.size > targetBytes &&
+        attempts < 12 &&
+        (width > minDimension || height > minDimension)
+      ) {
+        const ratio = Math.sqrt(targetBytes / result.blob.size);
+        const scale = Math.min(0.88, Math.max(0.55, ratio * 0.95));
+        width = Math.max(minDimension, Math.round(width * scale));
+        height = Math.max(minDimension, Math.round(height * scale));
+        result = await binarySearchQuality(width, height);
+        attempts++;
+      }
+
+      return {
+        blob: result.blob,
+        quality: result.quality,
+        width: result.width,
+        height: result.height,
+        origWidth: origW,
+        origHeight: origH,
+        hitTarget: result.blob.size <= targetBytes,
+        format: settings.format,
+        targetKb: settings.targetKb,
+      };
+    }
+
+    // --- Rotate Single Image (+90° Clockwise) ---
+    async function rotateImage(imageId) {
+      const item = state.images.find(i => i.id === imageId);
+      if (!item || state.isProcessing) return;
+      item.rotation = ((item.rotation || 0) + 90) % 360;
+      item.status = 'processing';
+      renderAll();
+
+      try {
+        const settings = getSettings();
+        const result = await compressImageToTarget(item.file, settings, item.rotation);
+        if (item.compressedUrl) URL.revokeObjectURL(item.compressedUrl);
+        item.compressedBlob = result.blob;
+        item.compressedUrl = URL.createObjectURL(result.blob);
+        item.compressedSize = result.blob.size;
+        item.origWidth = result.origWidth;
+        item.origHeight = result.origHeight;
+        item.compWidth = result.width;
+        item.compHeight = result.height;
+        item.quality = result.quality;
+        item.hitTarget = result.hitTarget;
+        item.outputFormat = result.format;
+        const activeBase = item.customBaseName || getBaseName(item.name);
+        item.customBaseName = sanitizeName(activeBase);
+        item.outputName = `${item.customBaseName}.${getExtension(result.format)}`;
+        item.targetKbUsed = result.targetKb;
+        item.status = 'done';
+        showToast(`Rotated "${item.outputName}" to ${item.rotation}°`, 'success');
+      } catch (err) {
+        console.error('Rotation error:', err);
+        item.status = 'error';
+        showToast(`Failed to rotate ${item.name}`, 'error');
+      }
+      renderAll();
+    }
+
+    // --- Batch Processing ---
+    async function processImages(itemsToProcess) {
+      if (!itemsToProcess.length) return;
+      state.isProcessing = true;
+      state.cancelRequested = false;
+
+      const settings = getSettings();
+      els.progressBanner.classList.remove('hidden');
+      els.compressAllBtn.disabled = true;
+      els.exportZipBtn.disabled = true;
+
+      let completed = 0;
+      for (const item of itemsToProcess) {
+        if (state.cancelRequested) {
+          showToast('Batch compression cancelled.', 'warning');
+          break;
+        }
+        item.status = 'processing';
+        els.progressText.textContent = `Compressing ${item.name} (${completed + 1}/${itemsToProcess.length})...`;
+        const pct = Math.round((completed / itemsToProcess.length) * 100);
+        els.progressPercent.textContent = `${pct}%`;
+        els.progressBar.style.width = `${pct}%`;
+
+        try {
+          const result = await compressImageToTarget(item.file, settings, item.rotation || 0);
+          if (item.compressedUrl) URL.revokeObjectURL(item.compressedUrl);
+          item.compressedBlob = result.blob;
+          item.compressedUrl = URL.createObjectURL(result.blob);
+          item.compressedSize = result.blob.size;
+          item.origWidth = result.origWidth;
+          item.origHeight = result.origHeight;
+          item.compWidth = result.width;
+          item.compHeight = result.height;
+          item.quality = result.quality;
+          item.hitTarget = result.hitTarget;
+          item.outputFormat = result.format;
+          const activeBase = item.customBaseName || getBaseName(item.name);
+          item.customBaseName = sanitizeName(activeBase);
+          item.outputName = `${item.customBaseName}.${getExtension(result.format)}`;
+          item.targetKbUsed = result.targetKb;
+          item.status = 'done';
+        } catch (err) {
+          console.error('Compression error:', err);
+          item.status = 'error';
+          showToast(`Failed to compress ${item.name}`, 'error');
+        }
+
+        completed++;
+        const nextPct = Math.round((completed / itemsToProcess.length) * 100);
+        els.progressPercent.textContent = `${nextPct}%`;
+        els.progressBar.style.width = `${nextPct}%`;
+        renderAll();
+      }
+
+      state.isProcessing = false;
+      els.compressAllBtn.disabled = false;
+      els.exportZipBtn.disabled = false;
+      setTimeout(() => els.progressBanner.classList.add('hidden'), 600);
+
+      if (!state.cancelRequested) {
+        showToast(`Compressed ${completed} image${completed === 1 ? '' : 's'} to ${settings.targetKb} KB target.`, 'success');
+      }
+    }
+
+    // --- Adding Files & Preserving Folder Names ---
+    async function addFiles(fileList, explicitFolderId = null) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      if (!files.length) {
+        showToast('No supported image files found.', 'warning');
+        return;
+      }
+
+      const newItems = [];
+      for (const file of files) {
+        let targetFolderId = explicitFolderId;
+        if (!targetFolderId) {
+          // If uploaded via webkitdirectory, auto-preserve first folder name
+          if (file.webkitRelativePath && file.webkitRelativePath.includes('/')) {
+            const folderName = file.webkitRelativePath.split('/')[0];
+            targetFolderId = getOrCreateFolderByName(folderName).id;
+          } else {
+            targetFolderId = getActiveUploadFolder().id;
+          }
+        }
+
+        const item = {
+          id: uid(),
+          file,
+          name: file.name,
+          folderId: targetFolderId,
+          rotation: 0,
+          origSize: file.size,
+          origUrl: URL.createObjectURL(file),
+          origWidth: null,
+          origHeight: null,
+          compressedBlob: null,
+          compressedUrl: null,
+          compressedSize: null,
+          compWidth: null,
+          compHeight: null,
+          quality: null,
+          hitTarget: false,
+          outputFormat: els.formatSelect.value,
+          outputName: getOutputFilename(file.name, els.formatSelect.value),
+          targetKbUsed: null,
+          status: 'pending',
+        };
+        state.images.push(item);
+        newItems.push(item);
+      }
+
+      renderAll();
+      if (els.autoCompressOnUpload.checked) {
+        await processImages(newItems);
+      } else {
+        showToast(`Added ${newItems.length} image${newItems.length === 1 ? '' : 's'}. Click Re-Compress All to process.`, 'info');
+      }
+    }
+
+    // Handle drag-and-drop directory entries recursively
+    async function traverseFileTree(item, folderName = null) {
+      if (item.isFile) {
+        return new Promise((resolve) => {
+          item.file((file) => {
+            if (file.type.startsWith('image/')) {
+              resolve([{ file, folderName }]);
+            } else {
+              resolve([]);
+            }
+          });
+        });
+      } else if (item.isDirectory) {
+        const dirReader = item.createReader();
+        const entries = await new Promise((resolve) => dirReader.readEntries(resolve));
+        const results = [];
+        for (const entry of entries) {
+          const nested = await traverseFileTree(entry, folderName || item.name);
+          results.push(...nested);
+        }
+        return results;
+      }
+      return [];
+    }
+
+    // --- Rendering ---
+    function renderAll() {
+      renderFolders();
+      renderWorkspace();
+      lucide.createIcons();
+    }
+
+    function renderFolders() {
+      const totalCount = state.images.length;
+      const totalOrig = state.images.reduce((s, i) => s + i.origSize, 0);
+      const totalComp = state.images.reduce((s, i) => s + (i.compressedSize ?? i.origSize), 0);
+
+      let html = `
+        <button data-folder-select="ALL" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition ${
+          state.selectedFolderId === 'ALL'
+            ? 'bg-sky-600/20 text-sky-300 border border-sky-500/40'
+            : 'text-slate-300 hover:bg-slate-800/70 border border-transparent'
+        }">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="layers" class="w-4 h-4 shrink-0 ${state.selectedFolderId === 'ALL' ? 'text-sky-400' : 'text-slate-400'}"></i>
+            <span class="text-xs font-semibold truncate">All Files</span>
+          </div>
+          <div class="text-right shrink-0 ml-2">
+            <span class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-surface-950/70 text-slate-300">${totalCount}</span>
+            <span class="block text-[10px] text-slate-500 mt-0.5">${formatBytes(totalComp)}</span>
+          </div>
+        </button>
+      `;
+
+      for (const folder of state.folders) {
+        const imgs = state.images.filter(i => i.folderId === folder.id);
+        const origSum = imgs.reduce((s, i) => s + i.origSize, 0);
+        const compSum = imgs.reduce((s, i) => s + (i.compressedSize ?? i.origSize), 0);
+        const isActive = state.selectedFolderId === folder.id;
+
+        html += `
+          <div data-folder-drop="${folder.id}" class="group relative flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer ${
+            isActive
+              ? 'bg-sky-600/20 text-sky-300 border border-sky-500/40'
+              : 'text-slate-300 hover:bg-slate-800/70 border border-transparent'
+          }">
+            <button data-folder-select="${folder.id}" class="flex-1 flex items-center gap-2.5 min-w-0 text-left">
+              <i data-lucide="folder" class="w-4 h-4 shrink-0 ${isActive ? 'text-sky-400' : 'text-amber-400/90'}"></i>
+              <div class="min-w-0">
+                <span class="block text-xs font-medium truncate">${folder.name}</span>
+                <span class="block text-[10px] text-slate-500">${imgs.length} file${imgs.length === 1 ? '' : 's'} &bull; ${formatBytes(origSum)} → ${formatBytes(compSum)}</span>
+              </div>
+            </button>
+            <div class="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition ml-1 shrink-0">
+              <button data-rename-folder="${folder.id}" title="Rename folder" class="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/80">
+                <i data-lucide="pencil" class="w-3 h-3"></i>
+              </button>
+              <button data-delete-folder="${folder.id}" title="Delete folder" class="p-1 rounded-md text-slate-400 hover:text-rose-400 hover:bg-slate-700/80">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      els.folderList.innerHTML = html;
+
+      // Bind folder selection
+      els.folderList.querySelectorAll('[data-folder-select]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedFolderId = btn.dataset.folderSelect;
+          renderAll();
+          // Close mobile sidebar after selection
+          if (window.innerWidth < 1024) closeMobileSidebar();
+        });
+      });
+
+      // Bind rename
+      els.folderList.querySelectorAll('[data-rename-folder]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openFolderModal('rename', btn.dataset.renameFolder);
+        });
+      });
+
+      // Bind delete
+      els.folderList.querySelectorAll('[data-delete-folder]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteFolder(btn.dataset.deleteFolder);
+        });
+      });
+
+      // Bind drag-and-drop move onto folders
+      els.folderList.querySelectorAll('[data-folder-drop]').forEach(zone => {
+        zone.addEventListener('dragover', (e) => {
+          if (e.dataTransfer.types.includes('text/x-optipack-image')) {
+            e.preventDefault();
+            zone.classList.add('folder-drop-active');
+          }
+        });
+        zone.addEventListener('dragleave', () => {
+          zone.classList.remove('folder-drop-active');
+        });
+        zone.addEventListener('drop', (e) => {
+          const imageId = e.dataTransfer.getData('text/x-optipack-image');
+          zone.classList.remove('folder-drop-active');
+          if (imageId) {
+            e.preventDefault();
+            moveImageToFolder(imageId, zone.dataset.folderDrop);
+          }
+        });
+      });
+    }
+
+    function renderWorkspace() {
+      const uploadFolder = getActiveUploadFolder();
+      els.uploadTargetFolderName.textContent = uploadFolder ? uploadFolder.name : 'General';
+
+      const visibleImages = state.selectedFolderId === 'ALL'
+        ? state.images
+        : state.images.filter(i => i.folderId === state.selectedFolderId);
+
+      // Update view header
+      if (state.selectedFolderId === 'ALL') {
+        els.currentViewTitle.textContent = 'All Files';
+        els.currentFolderActions.classList.add('hidden');
+        els.currentFolderActions.classList.remove('flex');
+      } else {
+        const folder = state.folders.find(f => f.id === state.selectedFolderId);
+        els.currentViewTitle.textContent = folder ? folder.name : 'Folder';
+        els.currentFolderActions.classList.remove('hidden');
+        els.currentFolderActions.classList.add('flex');
+      }
+      els.currentViewCount.textContent = visibleImages.length;
+
+      // Update stats
+      const origSum = visibleImages.reduce((s, i) => s + i.origSize, 0);
+      const compSum = visibleImages.reduce((s, i) => s + (i.compressedSize ?? i.origSize), 0);
+      const savedPct = origSum > 0 ? Math.max(0, ((origSum - compSum) / origSum) * 100) : 0;
+      const doneCount = visibleImages.filter(i => i.status === 'done').length;
+      const hitCount = visibleImages.filter(i => i.status === 'done' && i.hitTarget).length;
+
+      els.statOriginalSize.textContent = formatBytes(origSum);
+      els.statCompressedSize.textContent = formatBytes(compSum);
+      els.statSaved.textContent = `${savedPct.toFixed(1)}%`;
+      els.statHitTarget.textContent = `${hitCount} / ${doneCount || visibleImages.length}`;
+
+      els.exportZipBtn.disabled = state.images.length === 0 || state.isProcessing;
+      els.compressAllBtn.disabled = state.images.length === 0 || state.isProcessing;
+      els.openBulkRenameBtn.disabled = visibleImages.length === 0;
+
+      if (visibleImages.length === 0) {
+        els.emptyState.classList.remove('hidden');
+        els.imageGrid.classList.add('hidden');
+        return;
+      }
+
+      els.emptyState.classList.add('hidden');
+      els.imageGrid.classList.remove('hidden');
+
+      els.imageGrid.innerHTML = visibleImages.map(img => {
+        const isDone = img.status === 'done';
+        const saved = isDone ? Math.round(((img.origSize - img.compressedSize) / img.origSize) * 100) : 0;
+        const badgeClass = !isDone
+          ? 'bg-slate-800 text-slate-300 border-slate-700'
+          : img.hitTarget
+            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        const badgeText = !isDone
+          ? (img.status === 'processing' ? 'Processing...' : 'Pending')
+          : img.hitTarget
+            ? `✓ ${formatBytes(img.compressedSize)}`
+            : `~ ${formatBytes(img.compressedSize)}`;
+
+        const folderOptions = state.folders.map(f =>
+          `<option value="${f.id}" ${f.id === img.folderId ? 'selected' : ''}>📁 ${f.name}</option>`
+        ).join('');
+
+        return `
+          <article draggable="true" data-drag-image="${img.id}" class="bg-surface-900 border border-slate-800 hover:border-slate-600 rounded-2xl overflow-hidden flex flex-col transition group shadow-sm">
+            <!-- Thumbnail -->
+            <div class="relative aspect-[16/10] checkerboard overflow-hidden">
+              <img src="${img.compressedUrl || img.origUrl}" alt="${img.name}" class="w-full h-full object-cover" />
+              <!-- Target Badge -->
+              <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border backdrop-blur ${badgeClass}">
+                ${badgeText}
+              </span>
+              <!-- Quick Actions Overlay -->
+              <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                <button data-rotate="${img.id}" title="Rotate 90° clockwise" class="p-1.5 rounded-lg bg-black/70 hover:bg-amber-600 text-white backdrop-blur transition">
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                </button>
+                ${isDone ? `
+                  <button data-compare="${img.id}" title="Compare Original vs Compressed" class="p-1.5 rounded-lg bg-black/70 hover:bg-sky-600 text-white backdrop-blur transition">
+                    <i data-lucide="split-square-horizontal" class="w-3.5 h-3.5"></i>
+                  </button>
+                ` : ''}
+                <button data-remove="${img.id}" title="Remove image" class="p-1.5 rounded-lg bg-black/70 hover:bg-rose-600 text-white backdrop-blur transition">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              ${isDone ? `
+                <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/70 text-[10px] font-semibold text-emerald-400 backdrop-blur">
+                  ${saved >= 0 ? `-${saved}%` : `+${Math.abs(saved)}%`}
+                </span>
+              ` : ''}
+            </div>
+
+            <!-- Card Body -->
+            <div class="p-3.5 flex-1 flex flex-col justify-between gap-3">
+              <div>
+                <!-- Inline Rename Field -->
+                <div class="flex items-center gap-1.5 group/rename">
+                  <input
+                    type="text"
+                    data-rename-input="${img.id}"
+                    value="${img.customBaseName || getBaseName(img.name)}"
+                    title="Click to rename file (press Enter to save)"
+                    class="flex-1 min-w-0 bg-transparent hover:bg-surface-950/70 focus:bg-surface-950 border border-transparent hover:border-slate-700 focus:border-sky-500 rounded-md px-1.5 py-0.5 -ml-1.5 text-xs font-semibold text-white focus:outline-none transition truncate"
+                  />
+                  <span class="text-[10px] font-medium text-slate-500 shrink-0">.${getExtension(img.outputFormat || img.file.type)}</span>
+                  <button type="button" data-rename-focus="${img.id}" title="Rename image" class="p-0.5 text-slate-500 hover:text-sky-400 transition shrink-0">
+                    <i data-lucide="pencil" class="w-3 h-3"></i>
+                  </button>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                  <span>${formatBytes(img.origSize)} → <strong class="text-sky-400">${isDone ? formatBytes(img.compressedSize) : '—'}</strong></span>
+                  <span>${isDone ? `${img.compWidth}×${img.compHeight}` : '—'}</span>
+                </div>
+              </div>
+
+              <!-- Folder Selector + Download -->
+              <div class="flex items-center gap-2 pt-2 border-t border-slate-800/80">
+                <select data-move-select="${img.id}" class="flex-1 min-w-0 h-8 bg-surface-950 border border-slate-700/80 rounded-lg px-2 text-[11px] text-slate-200 focus:outline-none focus:border-sky-500">
+                  ${folderOptions}
+                </select>
+                <button data-download-single="${img.id}" ${!isDone ? 'disabled' : ''} title="Download compressed image"
+                  class="h-8 px-2.5 rounded-lg bg-sky-600/20 hover:bg-sky-600 text-sky-400 hover:text-white border border-sky-500/30 transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center shrink-0">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      // Bind card events
+      els.imageGrid.querySelectorAll('[data-drag-image]').forEach(card => {
+        card.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('text/x-optipack-image', card.dataset.dragImage);
+          e.dataTransfer.effectAllowed = 'move';
+        });
+      });
+
+      els.imageGrid.querySelectorAll('[data-move-select]').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          moveImageToFolder(sel.dataset.moveSelect, e.target.value);
+        });
+      });
+
+      els.imageGrid.querySelectorAll('[data-remove]').forEach(btn => {
+        btn.addEventListener('click', () => removeImage(btn.dataset.remove));
+      });
+
+      els.imageGrid.querySelectorAll('[data-download-single]').forEach(btn => {
+        btn.addEventListener('click', () => downloadSingleImage(btn.dataset.downloadSingle));
+      });
+
+      els.imageGrid.querySelectorAll('[data-compare]').forEach(btn => {
+        btn.addEventListener('click', () => openCompareModal(btn.dataset.compare));
+      });
+
+      els.imageGrid.querySelectorAll('[data-rotate]').forEach(btn => {
+        btn.addEventListener('click', () => rotateImage(btn.dataset.rotate));
+      });
+
+      // Inline per-image rename bindings
+      els.imageGrid.querySelectorAll('[data-rename-focus]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const input = els.imageGrid.querySelector(`[data-rename-input="${btn.dataset.renameFocus}"]`);
+          if (input) {
+            input.focus();
+            input.select();
+          }
+        });
+      });
+
+      els.imageGrid.querySelectorAll('[data-rename-input]').forEach(input => {
+        const commitRename = () => {
+          const img = state.images.find(i => i.id === input.dataset.renameInput);
+          if (!img) return;
+          const prev = img.customBaseName || getBaseName(img.name);
+          const next = sanitizeName(input.value || prev);
+          if (next !== prev) {
+            applyImageRename(img, next);
+            showToast(`Renamed to "${img.outputName}"`, 'success');
+          }
+          input.value = next;
+        };
+        input.addEventListener('blur', commitRename);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            input.blur();
+          } else if (e.key === 'Escape') {
+            const img = state.images.find(i => i.id === input.dataset.renameInput);
+            if (img) input.value = img.customBaseName || getBaseName(img.name);
+            input.blur();
+          }
+        });
+      });
+    }
+
+    // --- Folder Operations ---
+    function openFolderModal(mode, folderId = null) {
+      state.folderModalMode = mode;
+      state.folderModalTargetId = folderId;
+      if (mode === 'rename') {
+        const folder = state.folders.find(f => f.id === folderId);
+        els.folderModalTitle.textContent = 'Rename Folder';
+        els.folderNameInput.value = folder ? folder.name : '';
+      } else {
+        els.folderModalTitle.textContent = 'Create New Folder';
+        els.folderNameInput.value = '';
+      }
+      els.folderModal.classList.remove('hidden');
+      els.folderModal.classList.add('flex');
+      setTimeout(() => els.folderNameInput.focus(), 50);
+    }
+
+    function closeFolderModal() {
+      els.folderModal.classList.add('hidden');
+      els.folderModal.classList.remove('flex');
+    }
+
+    function saveFolderModal() {
+      const name = sanitizeName(els.folderNameInput.value);
+      if (!name) return;
+
+      if (state.folderModalMode === 'create') {
+        const folder = { id: uid(), name, createdAt: Date.now() };
+        state.folders.push(folder);
+        state.selectedFolderId = folder.id;
+        showToast(`Created folder "${name}"`, 'success');
+      } else if (state.folderModalMode === 'rename' && state.folderModalTargetId) {
+        const folder = state.folders.find(f => f.id === state.folderModalTargetId);
+        if (folder) {
+          folder.name = name;
+          showToast(`Renamed folder to "${name}"`, 'success');
+        }
+      }
+      closeFolderModal();
+      renderAll();
+    }
+
+    function deleteFolder(folderId) {
+      if (state.folders.length <= 1) {
+        showToast('At least one folder must remain.', 'warning');
+        return;
+      }
+      const folder = state.folders.find(f => f.id === folderId);
+      if (!folder) return;
+
+      const fallback = state.folders.find(f => f.id !== folderId);
+      state.images.forEach(img => {
+        if (img.folderId === folderId) img.folderId = fallback.id;
+      });
+      state.folders = state.folders.filter(f => f.id !== folderId);
+      if (state.selectedFolderId === folderId) state.selectedFolderId = 'ALL';
+      showToast(`Deleted "${folder.name}". Any files moved to "${fallback.name}".`, 'info');
+      renderAll();
+    }
+
+    function moveImageToFolder(imageId, targetFolderId) {
+      const img = state.images.find(i => i.id === imageId);
+      const folder = state.folders.find(f => f.id === targetFolderId);
+      if (!img || !folder || img.folderId === targetFolderId) return;
+      img.folderId = targetFolderId;
+      showToast(`Moved "${img.name}" to ${folder.name}`, 'info');
+      renderAll();
+    }
+
+    function removeImage(imageId) {
+      const idx = state.images.findIndex(i => i.id === imageId);
+      if (idx === -1) return;
+      const img = state.images[idx];
+      if (img.origUrl) URL.revokeObjectURL(img.origUrl);
+      if (img.compressedUrl) URL.revokeObjectURL(img.compressedUrl);
+      state.images.splice(idx, 1);
+      renderAll();
+    }
+
+    // --- Downloads & JSZip Export ---
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function downloadSingleImage(imageId) {
+      const img = state.images.find(i => i.id === imageId);
+      if (!img || !img.compressedBlob) return;
+      triggerDownload(img.compressedBlob, img.outputName);
+    }
+
+    async function exportAsZip(onlyFolderId = null) {
+      const list = onlyFolderId
+        ? state.images.filter(i => i.folderId === onlyFolderId)
+        : state.images;
+
+      if (!list.length) {
+        showToast('No images to export.', 'warning');
+        return;
+      }
+
+      const zip = new JSZip();
+      const folderNameMap = new Map(state.folders.map(f => [f.id, sanitizeName(f.name)]));
+      const usedPaths = new Set();
+
+      for (const img of list) {
+        const blob = img.compressedBlob || img.file;
+        const folderName = folderNameMap.get(img.folderId) || 'General';
+        let fileName = img.outputName || getOutputFilename(img.name, img.file.type);
+
+        // Deduplicate filenames inside the same folder
+        let path = onlyFolderId ? fileName : `${folderName}/${fileName}`;
+        let counter = 1;
+        while (usedPaths.has(path)) {
+          const extIdx = fileName.lastIndexOf('.');
+          const base = extIdx > -1 ? fileName.slice(0, extIdx) : fileName;
+          const ext = extIdx > -1 ? fileName.slice(extIdx) : '';
+          const deduped = `${base} (${counter})${ext}`;
+          path = onlyFolderId ? deduped : `${folderName}/${deduped}`;
+          counter++;
+        }
+        usedPaths.add(path);
+        zip.file(path, blob);
+      }
+
+      try {
+        els.exportZipBtn.disabled = true;
+        showToast('Packaging ZIP archive...', 'info');
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const archiveName = onlyFolderId
+          ? `${folderNameMap.get(onlyFolderId) || 'folder'}.zip`
+          : `${sanitizeName(els.zipFileName.value || 'compressed_photos')}.zip`;
+        triggerDownload(zipBlob, archiveName);
+        showToast(`Downloaded ${archiveName}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to generate ZIP file.', 'error');
+      } finally {
+        els.exportZipBtn.disabled = state.images.length === 0;
+      }
+    }
+
+    // --- Before / After Comparison Modal ---
+    function openCompareModal(imageId) {
+      const img = state.images.find(i => i.id === imageId);
+      if (!img || !img.compressedUrl) return;
+      state.compareImageId = imageId;
+      els.compareTitle.textContent = img.outputName || img.name;
+      els.compareOriginalImg.src = img.origUrl;
+      els.compareCompressedImg.src = img.compressedUrl;
+      els.compareOrigSize.textContent = formatBytes(img.origSize);
+      els.compareCompSize.textContent = formatBytes(img.compressedSize);
+      els.compareOrigDim.textContent = `${img.origWidth} × ${img.origHeight}`;
+      els.compareCompDim.textContent = `${img.compWidth} × ${img.compHeight}`;
+      els.compareQuality.textContent = img.outputFormat === 'image/png' ? 'Lossless PNG' : `${Math.round(img.quality * 100)}%`;
+
+      // Sync overlay image width once loaded
+      els.compareCompressedImg.onload = () => {
+        els.compareOriginalImg.style.width = `${els.compareCompressedImg.clientWidth}px`;
+        els.compareOriginalImg.style.height = `${els.compareCompressedImg.clientHeight}px`;
+      };
+
+      setCompareSplit(50);
+      els.compareModal.classList.remove('hidden');
+      els.compareModal.classList.add('flex');
+    }
+
+    function closeCompareModal() {
+      els.compareModal.classList.add('hidden');
+      els.compareModal.classList.remove('flex');
+      state.compareImageId = null;
+    }
+
+    function setCompareSplit(percent) {
+      const clamped = Math.max(0, Math.min(100, percent));
+      els.compareOverlay.style.width = `${clamped}%`;
+      els.compareHandle.style.left = `${clamped}%`;
+    }
+
+    // --- Mobile Sidebar ---
+    const openMobileSidebar = () => {
+      els.sidebar.classList.remove('-translate-x-full');
+      els.sidebarBackdrop.classList.remove('hidden');
+    };
+    const closeMobileSidebar = () => {
+      els.sidebar.classList.add('-translate-x-full');
+      els.sidebarBackdrop.classList.add('hidden');
+    };
+
+    // --- Event Listeners ---
+    els.mobileMenuBtn.addEventListener('click', openMobileSidebar);
+    els.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+    // Preset chips
+    document.querySelectorAll('.preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const val = chip.dataset.preset;
+        els.targetKbInput.value = val;
+        els.activeTargetLabel.textContent = `${val} KB`;
+        document.querySelectorAll('.preset-chip').forEach(c => {
+          c.className = 'preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition';
+        });
+        chip.className = 'preset-chip px-2.5 py-1 rounded-md text-[11px] font-medium bg-sky-600/20 text-sky-300 border border-sky-500/40 transition';
+      });
+    });
+
+    els.targetKbInput.addEventListener('input', () => {
+      els.activeTargetLabel.textContent = `${els.targetKbInput.value || 0} KB`;
+    });
+
+    // Uploads
+    els.uploadFilesBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      els.fileInput.click();
+    });
+    els.uploadFolderBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      els.folderInput.click();
+    });
+    els.dropzone.addEventListener('click', () => els.fileInput.click());
+
+    els.fileInput.addEventListener('change', (e) => {
+      addFiles(e.target.files, getActiveUploadFolder().id);
+      e.target.value = '';
+    });
+
+    els.folderInput.addEventListener('change', (e) => {
+      addFiles(e.target.files, null);
+      e.target.value = '';
+    });
+
+    // Dropzone drag & drop (supports both files & directories)
+    ['dragenter', 'dragover'].forEach(evt => {
+      els.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        if (!e.dataTransfer.types.includes('text/x-optipack-image')) {
+          els.dropzone.classList.add('drop-active');
+        }
+      });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      els.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove('drop-active');
+      });
+    });
+    els.dropzone.addEventListener('drop', async (e) => {
+      if (e.dataTransfer.types.includes('text/x-optipack-image')) return;
+      const items = e.dataTransfer.items;
+      if (items && items.length && items[0].webkitGetAsEntry) {
+        const collected = [];
+        for (const item of items) {
+          const entry = item.webkitGetAsEntry();
+          if (entry) {
+            const files = await traverseFileTree(entry, null);
+            collected.push(...files);
+          }
+        }
+        if (collected.length) {
+          const newItems = [];
+          for (const { file, folderName } of collected) {
+            const folderId = folderName
+              ? getOrCreateFolderByName(folderName).id
+              : getActiveUploadFolder().id;
+            const rec = {
+              id: uid(),
+              file,
+              name: file.name,
+              folderId,
+              origSize: file.size,
+              origUrl: URL.createObjectURL(file),
+              origWidth: null, origHeight: null,
+              compressedBlob: null, compressedUrl: null, compressedSize: null,
+              compWidth: null, compHeight: null, quality: null,
+              hitTarget: false, outputFormat: els.formatSelect.value,
+              outputName: getOutputFilename(file.name, els.formatSelect.value),
+              status: 'pending',
+            };
+            state.images.push(rec);
+            newItems.push(rec);
+          }
+          renderAll();
+          if (els.autoCompressOnUpload.checked) {
+            await processImages(newItems);
+          }
+          return;
+        }
+      }
+      addFiles(e.dataTransfer.files, getActiveUploadFolder().id);
+    });
+
+    // Batch actions
+    els.compressAllBtn.addEventListener('click', () => {
+      const targetList = state.selectedFolderId === 'ALL'
+        ? state.images
+        : state.images.filter(i => i.folderId === state.selectedFolderId);
+      processImages(targetList);
+    });
+    els.cancelBatchBtn.addEventListener('click', () => {
+      state.cancelRequested = true;
+    });
+    els.exportZipBtn.addEventListener('click', () => exportAsZip(null));
+    els.downloadFolderZipBtn.addEventListener('click', () => {
+      if (state.selectedFolderId !== 'ALL') exportAsZip(state.selectedFolderId);
+    });
+
+    // Folder modal events
+    els.newFolderBtn.addEventListener('click', () => openFolderModal('create'));
+    els.closeFolderModalBtn.addEventListener('click', closeFolderModal);
+    els.cancelFolderModalBtn.addEventListener('click', closeFolderModal);
+    els.saveFolderModalBtn.addEventListener('click', saveFolderModal);
+    els.folderNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') saveFolderModal();
+      if (e.key === 'Escape') closeFolderModal();
+    });
+
+    // --- Bulk / Batch Rename Modal ---
+    const getBulkTargetImages = () => (
+      state.selectedFolderId === 'ALL'
+        ? state.images
+        : state.images.filter(i => i.folderId === state.selectedFolderId)
+    );
+
+    const computeBulkBaseName = (img, index) => {
+      const mode = els.bulkPrefixMode.value;
+      const folder = state.folders.find(f => f.id === img.folderId);
+      const rawPrefix = mode === 'folder'
+        ? (folder ? folder.name : 'General')
+        : (els.bulkPrefixInput.value || 'image');
+      const prefix = sanitizeName(rawPrefix);
+      const sep = els.bulkSeparatorInput.value ?? '_';
+      const start = Math.max(0, Number(els.bulkStartNumInput.value) || 0);
+      const pad = Math.max(1, Number(els.bulkPaddingSelect.value) || 1);
+      const numStr = String(start + index).padStart(pad, '0');
+      return `${prefix}${sep}${numStr}`;
+    };
+
+    const renderBulkPreview = () => {
+      const targets = getBulkTargetImages();
+      els.bulkPrefixInput.disabled = els.bulkPrefixMode.value === 'folder';
+      const sample = targets.slice(0, 6);
+      if (!sample.length) {
+        els.bulkRenamePreviewList.innerHTML = `<p class="text-slate-500">No images in current view.</p>`;
+        return;
+      }
+      els.bulkRenamePreviewList.innerHTML = sample.map((img, i) => {
+        const oldName = img.outputName || img.name;
+        const ext = getExtension(img.outputFormat || img.file.type);
+        const newName = `${computeBulkBaseName(img, i)}.${ext}`;
+        return `
+          <div class="flex items-center justify-between gap-2 text-slate-300">
+            <span class="truncate text-slate-500">${oldName}</span>
+            <span class="text-slate-600 shrink-0">→</span>
+            <span class="truncate font-medium text-sky-400">${newName}</span>
+          </div>
+        `;
+      }).join('');
+    };
+
+    const openBulkRenameModal = () => {
+      const targets = getBulkTargetImages();
+      if (!targets.length) return;
+      const scopeName = state.selectedFolderId === 'ALL'
+        ? `All Files (${targets.length} images)`
+        : `${state.folders.find(f => f.id === state.selectedFolderId)?.name || 'Folder'} (${targets.length} images)`;
+      els.bulkRenameScopeText.textContent = `Renaming: ${scopeName}`;
+      renderBulkPreview();
+      els.bulkRenameModal.classList.remove('hidden');
+      els.bulkRenameModal.classList.add('flex');
+    };
+
+    const closeBulkRenameModal = () => {
+      els.bulkRenameModal.classList.add('hidden');
+      els.bulkRenameModal.classList.remove('flex');
+    };
+
+    const applyBulkRename = () => {
+      const targets = getBulkTargetImages();
+      targets.forEach((img, idx) => {
+        applyImageRename(img, computeBulkBaseName(img, idx));
+      });
+      closeBulkRenameModal();
+      renderAll();
+      showToast(`Renamed ${targets.length} image${targets.length === 1 ? '' : 's'}.`, 'success');
+    };
+
+    els.openBulkRenameBtn.addEventListener('click', openBulkRenameModal);
+    els.closeBulkRenameBtn.addEventListener('click', closeBulkRenameModal);
+    els.cancelBulkRenameBtn.addEventListener('click', closeBulkRenameModal);
+    els.applyBulkRenameBtn.addEventListener('click', applyBulkRename);
+    els.bulkRenameModal.addEventListener('click', (e) => {
+      if (e.target === els.bulkRenameModal) closeBulkRenameModal();
+    });
+    [els.bulkPrefixMode, els.bulkPrefixInput, els.bulkSeparatorInput, els.bulkStartNumInput, els.bulkPaddingSelect].forEach(el => {
+      el.addEventListener('input', renderBulkPreview);
+      el.addEventListener('change', renderBulkPreview);
+    });
+
+    // Compare modal slider events
+    els.closeCompareBtn.addEventListener('click', closeCompareModal);
+    els.compareModal.addEventListener('click', (e) => {
+      if (e.target === els.compareModal) closeCompareModal();
+    });
+    els.compareDownloadBtn.addEventListener('click', () => {
+      if (state.compareImageId) downloadSingleImage(state.compareImageId);
+    });
+
+    let isDraggingSlider = false;
+    const updateSliderFromEvent = (clientX) => {
+      const rect = els.compareContainer.getBoundingClientRect();
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      setCompareSplit(pct);
+    };
+    els.compareContainer.addEventListener('mousedown', (e) => {
+      isDraggingSlider = true;
+      updateSliderFromEvent(e.clientX);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isDraggingSlider) updateSliderFromEvent(e.clientX);
+    });
+    window.addEventListener('mouseup', () => { isDraggingSlider = false; });
+
+    els.compareContainer.addEventListener('touchstart', (e) => {
+      isDraggingSlider = true;
+      if (e.touches[0]) updateSliderFromEvent(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (isDraggingSlider && e.touches[0]) updateSliderFromEvent(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener('touchend', () => { isDraggingSlider = false; });
+
+    // Initial Render
+    renderAll();
+  </script>
+</body>
+</html>
