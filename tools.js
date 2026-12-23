@@ -39,7 +39,7 @@ const tools = [
         name: 'Bank Statement Helper',
         description: 'Conver Bank Statement PDF to Excel',
         html: 'BankStatement/index.html',
-        icon: 'data_table'
+        icon: 'grid_on'
     },
     {
         name: 'Optipack',
