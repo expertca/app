@@ -33,18 +33,18 @@ const tools = [
         name: 'PDF Studio',
         description: 'PDF Multi Tool',
         html: 'PdfStudio/index.html',
-        icon: 'picture_as_pdf_24'
+        icon: 'picture_as_pdf'
     },
     {
         name: 'Bank Statement Helper',
         description: 'Conver Bank Statement PDF to Excel',
         html: 'BankStatement/index.html',
-        icon: 'data_table_24'
+        icon: 'data_table'
     },
     {
         name: 'Optipack',
         description: 'Image Compress & Zip Tool',
         html: 'Optipack/index.html',
-        icon: 'image_24'
+        icon: 'image'
     },
 ];
