@@ -4,13 +4,7 @@ const tools = [
         description: 'Track mandays and synchronize data.',
         html: 'attendance/index.html',
         icon: 'how_to_reg' // Material Icon name
-    },
-    {
-        name: 'Invoice Pro',
-        description: 'Smart Invoicing Web Application',
-        html: 'invoicePro/index.html',
-        icon: 'receipt_long'
-    },
+    },
     {
         name: 'Project Pro',
         description: 'Smart Project Report',
@@ -22,13 +16,7 @@ const tools = [
         description: 'Smart Financial Report',
         html: 'BalancePro/index.html',
         icon: 'analytics'
-    },
-    {
-        name: 'GST Tracker',
-        description: 'Quickly track your GST returns',
-        html: 'https://mygstportal.onrender.com/login',
-        icon: 'content_paste_search'
-    },
+    },
     {
         name: 'PDF Studio',
         description: 'PDF Multi Tool',
